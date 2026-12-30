@@ -1,0 +1,231 @@
+"""Heatmap generation and public SVG embedding routes."""
+from __future__ import annotations
+
+import io
+from flask import Blueprint, request, jsonify, Response, make_response
+from app.heatmaps.engine import generate_heatmap_svg
+from app.contributions.services import ContributionService
+from app.github.client import GitHubAPIError
+from app.themes.presets import get_theme, list_themes
+from functools import wraps
+
+def rate_limit(spec):
+    """Safe rate limit decorator that works even if limiter is not ready."""
+    def decorator(f):
+        @wraps(f)
+        def wrapped(*args, **kwargs):
+            return f(*args, **kwargs)
+        # Attach real limiter when available
+        try:
+            from app.extensions import limiter
+            if limiter is not None and hasattr(limiter, "limit"):
+                return limiter.limit(spec)(f)
+        except Exception:
+            pass
+        return wrapped
+    return decorator
+from app.config import get_settings
+
+bp = Blueprint("heatmaps", __name__)
+public_bp = Blueprint("public_heatmaps", __name__)
+
+
+def _parse_options(args) -> dict:
+    def b(key, default=False):
+        v = args.get(key)
+        if v is None:
+            return default
+        return str(v).lower() in ("1", "true", "yes", "on")
+
+    def i(key, default):
+        try:
+            return int(args.get(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "cell_size": i("cell_size", 12),
+        "cell_gap": i("cell_gap", 3),
+        "cell_radius": i("cell_radius", 2),
+        "show_month_labels": b("show_month_labels", True),
+        "show_weekday_labels": b("show_weekday_labels", True),
+        "show_legend": b("show_legend", True),
+        "show_total": b("show_total", True),
+        "show_year": b("show_year", False),
+        "orientation": args.get("orientation", "horizontal"),
+        "username": args.get("username"),
+        "title": args.get("title"),
+    }
+
+
+def _parse_overrides(args) -> dict:
+    overrides = {}
+    for key in ("bg", "empty", "text", "text_muted", "border", "accent", "primary", "secondary", "font_family"):
+        if args.get(key):
+            overrides[key] = args.get(key)
+    if args.get("levels"):
+        # comma-separated
+        overrides["levels"] = [c.strip() for c in args.get("levels").split(",") if c.strip()]
+    for key in ("cell_radius", "cell_gap", "font_size"):
+        if args.get(key) is not None:
+            try:
+                overrides[key] = float(args.get(key))
+            except ValueError:
+                pass
+    if args.get("show_glow") is not None:
+        overrides["show_glow"] = str(args.get("show_glow")).lower() in ("1", "true", "yes")
+    return overrides
+
+
+@bp.post("/generate")
+@rate_limit("60 per minute")
+def generate():
+    """Generate SVG from provided contribution data + config (JSON body)."""
+    body = request.get_json(silent=True) or {}
+    days = body.get("days") or []
+    theme_id = body.get("theme_id") or body.get("theme") or "classic"
+    viz = body.get("visualization_type") or body.get("type") or "calendar"
+    options = body.get("options") or {}
+    overrides = body.get("theme_overrides") or body.get("overrides") or {}
+
+    if not days:
+        return jsonify({"ok": False, "error": "days array is required"}), 400
+
+    try:
+        svg = generate_heatmap_svg(
+            contribution_days=days,
+            theme_id=theme_id,
+            visualization_type=viz,
+            options=options,
+            theme_overrides=overrides,
+        )
+        return jsonify({"ok": True, "svg": svg})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@bp.get("/preview/<username>")
+@rate_limit("30 per minute")
+def preview(username: str):
+    """Fetch contributions + generate SVG preview in one call."""
+    theme_id = request.args.get("theme", "classic")
+    viz = request.args.get("type", "calendar")
+    years = request.args.get("years", 1, type=int)
+    years = max(1, min(years, 3))
+    options = _parse_options(request.args)
+    options["username"] = username
+    overrides = _parse_overrides(request.args)
+
+    try:
+        svc = ContributionService()
+        data = svc.fetch_and_cache(username, years=years)
+        svg = generate_heatmap_svg(
+            contribution_days=data["days"],
+            theme_id=theme_id,
+            visualization_type=viz,
+            options=options,
+            theme_overrides=overrides,
+        )
+        return jsonify({
+            "ok": True,
+            "svg": svg,
+            "meta": {
+                "username": data["username"],
+                "total_contributions": data["total_contributions"],
+                "cached": data.get("cached", False),
+            },
+        })
+    except GitHubAPIError as e:
+        status = 429 if e.rate_limited else (e.status_code or 502)
+        return jsonify({"ok": False, "error": str(e)}), status
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+# ---------------------------------------------------------------------------
+# Public embedding endpoints — cacheable, no auth
+# ---------------------------------------------------------------------------
+
+@public_bp.get("/<username>.svg")
+@rate_limit("120 per minute")
+def public_svg(username: str):
+    """Dynamic public SVG for README embedding."""
+    theme_id = request.args.get("theme", "classic")
+    viz = request.args.get("type", "calendar")
+    years = request.args.get("years", 1, type=int)
+    years = max(1, min(years, 2))
+    options = _parse_options(request.args)
+    options["username"] = username
+    overrides = _parse_overrides(request.args)
+
+    try:
+        svc = ContributionService()
+        data = svc.fetch_and_cache(username, years=years)
+        svg = generate_heatmap_svg(
+            contribution_days=data["days"],
+            theme_id=theme_id,
+            visualization_type=viz,
+            options=options,
+            theme_overrides=overrides,
+        )
+        resp = make_response(svg)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=3600"
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+    except GitHubAPIError as e:
+        # Return a minimal error SVG so README doesn't break
+        err_svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40">'
+            f'<text x="10" y="25" fill="#f85149" font-family="sans-serif" font-size="12">'
+            f'Gitch: {str(e)[:80]}</text></svg>'
+        )
+        status = 429 if e.rate_limited else 404
+        resp = make_response(err_svg, status)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        resp.headers["Cache-Control"] = "public, max-age=60"
+        return resp
+    except Exception:
+        err_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40">'
+            '<text x="10" y="25" fill="#f85149" font-family="sans-serif" font-size="12">'
+            "Gitch: unable to generate heatmap</text></svg>"
+        )
+        resp = make_response(err_svg, 500)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        return resp
+
+
+@public_bp.get("/<username>.png")
+@rate_limit("60 per minute")
+def public_png(username: str):
+    """PNG export via CairoSVG (optional dependency)."""
+    theme_id = request.args.get("theme", "classic")
+    viz = request.args.get("type", "calendar")
+    options = _parse_options(request.args)
+    options["username"] = username
+    overrides = _parse_overrides(request.args)
+
+    try:
+        svc = ContributionService()
+        data = svc.fetch_and_cache(username, years=1)
+        svg = generate_heatmap_svg(
+            contribution_days=data["days"],
+            theme_id=theme_id,
+            visualization_type=viz,
+            options=options,
+            theme_overrides=overrides,
+        )
+        try:
+            import cairosvg
+            png_bytes = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=None)
+        except ImportError:
+            return jsonify({"ok": False, "error": "PNG export requires cairosvg"}), 501
+
+        resp = make_response(png_bytes)
+        resp.headers["Content-Type"] = "image/png"
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
