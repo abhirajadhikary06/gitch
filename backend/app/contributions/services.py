@@ -58,7 +58,7 @@ class ContributionService:
         if not account:
             account = GitHubAccount(
                 username=username,
-                github_id=0,  # GraphQL doesn't always give numeric id easily
+                github_id=None,
                 name=raw.get("name"),
                 avatar_url=raw.get("avatar_url"),
                 profile_url=raw.get("profile_url"),

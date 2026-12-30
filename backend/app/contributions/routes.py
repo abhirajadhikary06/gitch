@@ -1,8 +1,11 @@
 """Contribution API routes."""
+import logging
 from flask import Blueprint, request, jsonify
 from app.contributions.services import ContributionService
 from app.github.client import GitHubAPIError
 from functools import wraps
+
+logger = logging.getLogger(__name__)
 
 def rate_limit(spec):
     """Safe rate limit decorator that works even if limiter is not ready."""
@@ -43,4 +46,5 @@ def get_contributions(username: str):
             status = 429
         return jsonify({"ok": False, "error": str(e), "rate_limited": e.rate_limited}), status
     except Exception as e:
-        return jsonify({"ok": False, "error": "Internal error fetching contributions"}), 500
+        logger.exception("Unhandled error fetching contributions for %s: %s", username, e)
+        return jsonify({"ok": False, "error": f"Internal error: {type(e).__name__}: {e}"}), 500

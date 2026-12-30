@@ -38,7 +38,7 @@ class GitHubAccount(db.Model):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    github_id: Mapped[int] = mapped_column(unique=True, index=True)
+    github_id: Mapped[Optional[int]] = mapped_column(nullable=True, index=True)
     username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
