@@ -887,6 +887,127 @@ def _render_ocean_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Aurora — sky-watch ribbons, high-intensity glow & Solar Storm HUD helpers
+# ---------------------------------------------------------------------------
+
+def _aurora_status(total: int) -> tuple[str, int | None]:
+    if total >= 3000:
+        return "Solar Storm", None
+    if total >= 1000:
+        return "Shimmer", 3000
+    return "Clear Sky", 1000
+
+
+def _render_aurora_ribbons(
+    pad_left: float,
+    pad_top: float,
+    grid_h: float,
+    cell_size: int,
+    cell_gap: int,
+    high_weeks: list[int],
+) -> list[str]:
+    """Draw sweeping translucent aurora ribbon curves behind active/intense weeks."""
+    if not high_weeks:
+        return []
+    parts: list[str] = []
+    spans: list[tuple[int, int]] = []
+    s = e = high_weeks[0]
+    for wi in high_weeks[1:]:
+        if wi <= e + 2:
+            e = wi
+        else:
+            spans.append((s, e))
+            s = e = wi
+    spans.append((s, e))
+
+    for s_wi, e_wi in spans:
+        x0 = pad_left + s_wi * (cell_size + cell_gap) - 4
+        x1 = pad_left + (e_wi + 1) * (cell_size + cell_gap) + 4
+        mid = (x0 + x1) / 2.0
+        y_top = pad_top - 4
+        y_bot = pad_top + grid_h + 4
+        parts.append(
+            f'<path d="M {x0:.1f} {y_bot:.1f} C {x0 + (x1 - x0) * 0.25:.1f} {y_top:.1f}, '
+            f'{mid:.1f} {y_top + 14:.1f}, {x1:.1f} {y_top:.1f} '
+            f'L {x1:.1f} {y_bot - 12:.1f} C {mid:.1f} {y_bot + 4:.1f}, '
+            f'{x0 + (x1 - x0) * 0.35:.1f} {y_bot - 20:.1f}, {x0:.1f} {y_bot:.1f} Z" '
+            f'fill="url(#auroraRibbonGrad)" fill-opacity="0.22" filter="url(#auroraSoft)"/>'
+        )
+    return parts
+
+
+def _render_aurora_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a sky-watch HUD footer (Clear Sky -> Shimmer -> Solar Storm)."""
+    teal = sanitize_color(theme.get("accent", "#4ecdc4"))
+    violet = "#a78bfa"
+    muted = sanitize_color(theme.get("text_muted", "#5a6a8a"))
+    status, next_goal = _aurora_status(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="6" fill="#0d1424" stroke="#22314f" stroke-width="1"/>'
+    )
+
+    # Status pill
+    badge_w = max(86.0, 26.0 + len(status) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="4" fill="url(#auroraRibbonGrad)" fill-opacity="0.24"/>'
+    )
+    parts.append(_svg_icon("wand", x + 10, y + (box_h - 11) / 2, 11, teal))
+    parts.append(
+        f'<text x="{x + 25:.1f}" y="{text_y:.1f}" fill="#e0e7ff" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(status)}</text>'
+    )
+
+    # Sky watch metrics
+    sx = x + badge_w + 16
+    kp_val = min(9, max(1, round(stats["consistency_pct"] / 11.5)))
+    parts.append(
+        f'<text x="{sx:.1f}" y="{text_y:.1f}" fill="{violet}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'Kp-{kp_val}</text>'
+    )
+    meta_x = sx + 38
+    parts.append(
+        f'<text x="{meta_x:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["longest_streak"]}d aurora watch · {stats["consistency_pct"]}% clear</text>'
+    )
+
+    # Right-aligned aurora intensity bar
+    goal = next_goal or max(stats["total"], 3000)
+    progress = max(0.0, min(1.0, stats["total"] / goal))
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="#1a2744"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#auroraRibbonGrad)"/>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1274,9 +1395,10 @@ def render_calendar_svg(
     is_neon = theme.get("id") == "neon_glow"
     is_forest = theme.get("id") == "forest"
     is_ocean = theme.get("id") == "ocean_blue"
+    is_aurora = theme.get("id") == "aurora"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean) else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
@@ -1287,7 +1409,17 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora) else 28) if show_hud else 0
+
+    aurora_intense_weeks: set[int] = set()
+    if is_aurora and weeks:
+        weekly_totals = [sum((d or {}).get("count", 0) for d in wk if d) for wk in weeks]
+        max_wt = max(weekly_totals) if weekly_totals else 0
+        if max_wt > 0:
+            for wi, wt in enumerate(weekly_totals):
+                has_streak = any(d is not None and d.get("date") in streak_dates for d in weeks[wi])
+                if wt >= max_wt * 0.65 or has_streak:
+                    aurora_intense_weeks.add(wi)
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -1346,6 +1478,18 @@ def render_calendar_svg(
             '<stop offset="100%" stop-color="#7ef9ff"/>'
             '</linearGradient>'
         )
+    elif is_aurora:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="auroraRibbonGrad" x1="0%" y1="0%" x2="100%" y2="100%">'
+            '<stop offset="0%" stop-color="#4ecdc4"/>'
+            '<stop offset="50%" stop-color="#a78bfa"/>'
+            '<stop offset="100%" stop-color="#34d399"/>'
+            '</linearGradient>'
+            '<filter id="auroraSoft" x="-30%" y="-30%" width="160%" height="160%">'
+            '<feGaussianBlur stdDeviation="8"/>'
+            '</filter>'
+        )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
     if show_glow:
@@ -1369,6 +1513,11 @@ def render_calendar_svg(
             f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
             f'fill="url(#oceanDepthGrad)" pointer-events="none"/>'
         )
+    elif is_aurora and aurora_intense_weeks:
+        parts.extend(_render_aurora_ribbons(
+            layout["pad_left"], layout["pad_top"], layout["grid_h"],
+            cell_size, cell_gap, sorted(aurora_intense_weeks),
+        ))
 
     # Weekday labels
     if show_weekday:
@@ -1484,6 +1633,9 @@ def render_calendar_svg(
                     radius=cell_radius,
                     is_streak_day=(day.get("date") in streak_dates),
                 ))
+            elif is_aurora:
+                aurora_glow = 'filter="url(#glow)"' if (show_glow and (level >= 3 or (wi in aurora_intense_weeks and level >= 2))) else ""
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=aurora_glow))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -1594,6 +1746,16 @@ def render_calendar_svg(
             ))
         elif is_ocean:
             parts.extend(_render_ocean_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_aurora:
+            parts.extend(_render_aurora_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
