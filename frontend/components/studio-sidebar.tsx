@@ -40,6 +40,7 @@ const DISPLAY_TOGGLES = [
   { key: "show_total", label: "Total count" },
   { key: "show_year", label: "Year label" },
   { key: "show_hud", label: "Stats HUD" },
+  { key: "show_header", label: "Card header" },
 ] as const;
 
 const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };
@@ -510,6 +511,18 @@ export function StudioSidebar({
                 />
               </div>
             ))}
+            {config.show_header && (
+              <div className="px-2 pt-1.5">
+                <input
+                  type="text"
+                  value={config.tagline || ""}
+                  onChange={(e) => updateConfig({ tagline: e.target.value })}
+                  placeholder="Optional tagline…"
+                  maxLength={80}
+                  className="h-8 w-full rounded-lg border border-border/60 bg-secondary/40 px-2.5 text-xs placeholder:text-muted-foreground/70 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/40"
+                />
+              </div>
+            )}
           </div>
         </PanelSection>
       </div>

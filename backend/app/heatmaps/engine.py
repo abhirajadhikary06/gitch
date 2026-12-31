@@ -2037,6 +2037,59 @@ def text(
 # Renderers
 # ---------------------------------------------------------------------------
 
+def _render_card_header(
+    username: str,
+    tagline: str,
+    avatar_url: str,
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+) -> list[str]:
+    """Render an optional SVG card header with circular avatar/monogram, @username & tagline."""
+    accent = sanitize_color(theme.get("accent", "#39d353"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    border = sanitize_color(theme.get("border", "#30363d"))
+    parts: list[str] = []
+
+    r = 13.0
+    cx, cy = x + r, y + r + 2
+    if avatar_url and avatar_url.startswith(("https://", "http://")):
+        parts.append(
+            f'<clipPath id="headerAvatarClip"><circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}"/></clipPath>'
+            f'<image href="{esc(avatar_url)}" x="{cx - r:.1f}" y="{cy - r:.1f}" '
+            f'width="{r * 2:.1f}" height="{r * 2:.1f}" clip-path="url(#headerAvatarClip)" preserveAspectRatio="xMidYMid slice"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="none" stroke="{esc(accent)}" stroke-opacity="0.55" stroke-width="1"/>'
+        )
+    else:
+        initial = (username[:1] or "G").upper()
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{esc(accent)}" fill-opacity="0.2" '
+            f'stroke="{esc(accent)}" stroke-opacity="0.5" stroke-width="1"/>'
+            f'<text x="{cx:.1f}" y="{cy + 4:.1f}" fill="{esc(accent)}" font-size="11" '
+            f'font-family="{esc(font)}" font-weight="700" text-anchor="middle">{esc(initial)}</text>'
+        )
+
+    tx = cx + r + 10
+    display_user = f"@{username.lstrip('@')}" if username else "GitHub Activity"
+    if tagline:
+        parts.append(text(display_user, tx, cy - 1.5, text_color, 12.5, font, weight="700"))
+        parts.append(text(tagline[:80], tx, cy + 11.0, muted, 9.5, font))
+    else:
+        parts.append(text(display_user, tx, cy + 4.5, text_color, 13, font, weight="700"))
+
+    # Hairline divider below header
+    div_y = y + 36.0
+    if border != "transparent":
+        parts.append(
+            f'<line x1="{x:.1f}" y1="{div_y:.1f}" x2="{x + width:.1f}" y2="{div_y:.1f}" '
+            f'stroke="{esc(border)}" stroke-opacity="0.55" stroke-width="1"/>'
+        )
+    return parts
+
+
 def render_calendar_svg(
     days: list[dict[str, Any]],
     theme: dict[str, Any],
@@ -2054,6 +2107,9 @@ def render_calendar_svg(
     orientation = options.get("orientation", "horizontal")
     title = options.get("title") or ""
     username = options.get("username") or ""
+    show_header = bool(options.get("show_header", False))
+    tagline = str(options.get("tagline") or "").strip()
+    avatar_url = str(options.get("avatar_url") or "").strip()
     stats: dict[str, Any] = options.get("stats") or compute_stats(days)
     show_hud = options.get("show_hud", True)
 
@@ -2100,6 +2156,10 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
+    header_height = 46 if show_header else 0
+    if header_height:
+        layout["pad_top"] += header_height
+        layout["total_h"] += header_height
     hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom or is_pastel or is_winter) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
@@ -2312,6 +2372,19 @@ def render_calendar_svg(
                 f'<circle cx="{w * fx:.1f}" cy="{h * fy:.1f}" r="{fr}" '
                 f'fill="#f0f9ff" fill-opacity="{0.25 if idx % 2 == 0 else 0.15}"/>'
             )
+
+    # Optional card header (avatar, @username, tagline)
+    if show_header:
+        parts.extend(_render_card_header(
+            username=username,
+            tagline=tagline,
+            avatar_url=avatar_url,
+            x=float(layout["pad_left"]),
+            y=10.0,
+            width=float(w - layout["pad_left"] - layout["pad_right"]),
+            theme=theme,
+            font=font,
+        ))
 
     # Weekday labels
     if show_weekday:

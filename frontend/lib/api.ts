@@ -43,6 +43,8 @@ export type DesignConfig = {
   show_total: boolean;
   show_year: boolean;
   show_hud: boolean;
+  show_header: boolean;
+  tagline?: string;
   orientation: "horizontal" | "vertical";
   primary?: string;
   secondary?: string;
