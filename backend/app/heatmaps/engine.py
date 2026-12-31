@@ -2702,15 +2702,16 @@ def render_bars_svg(
     theme: dict[str, Any],
     options: dict[str, Any],
 ) -> str:
-    """Horizontal bar chart of weekly contribution totals."""
-    cell_gap = 2
-    bar_width = int(options.get("cell_size", 6))
-    max_bar_h = int(options.get("max_bar_height", 40))
+    """UI-rich vertical bar chart of weekly contribution totals."""
+    show_month = options.get("show_month_labels", True)
     show_total = options.get("show_total", True)
     show_year = options.get("show_year", False)
+    show_legend = options.get("show_legend", True)
+    stats: dict[str, Any] = options.get("stats") or compute_stats(days)
 
     bg = sanitize_color(theme.get("bg", "#0d1117"))
     empty = sanitize_color(theme.get("empty", "#161b22"))
+    border = sanitize_color(theme.get("border", "#30363d"))
     levels = [sanitize_color(c) for c in theme.get("levels", [])]
     palette = [empty] + levels[:4]
     while len(palette) < 5:
@@ -2718,7 +2719,7 @@ def render_bars_svg(
     text_color = sanitize_color(theme.get("text", "#e6edf3"))
     muted = sanitize_color(theme.get("text_muted", "#7d8590"))
     font = theme.get("font_family", "sans-serif")
-    accent = sanitize_color(theme.get("accent", "#39d353"))
+    accent = sanitize_color(theme.get("accent", palette[4]))
 
     # Compute year range label
     year_label = ""
@@ -2732,39 +2733,190 @@ def render_bars_svg(
             pass
 
     weeks = group_by_weeks(days)
-    weekly_totals: list[int] = []
-    for week in weeks:
-        total = sum((d or {}).get("count", 0) for d in week if d)
-        weekly_totals.append(total)
-
+    weekly_totals: list[int] = [
+        sum((d or {}).get("count", 0) for d in week if d) for week in weeks
+    ]
+    n = max(len(weekly_totals), 1)
     max_val = max(weekly_totals) if weekly_totals else 1
-    n = len(weekly_totals)
-    pad = 16
-    total_w = pad * 2 + n * (bar_width + cell_gap)
-    total_h = pad * 2 + max_bar_h + (20 if show_total else 0)
+    max_val = max(max_val, 1)
+    total = sum(weekly_totals)
+    avg_val = total / len(weekly_totals) if weekly_totals else 0.0
+    peak_idx = weekly_totals.index(max(weekly_totals)) if weekly_totals and max(weekly_totals) > 0 else None
+
+    # Generous responsive layout
+    pad_left = 40
+    pad_right = 20
+    pad_top = 56
+    pad_bottom = 44 if (show_legend or show_total) else 26
+    chart_h = 132
+    bar_gap = max(3, min(6, int(options.get("cell_gap", 4))))
+    desired_bar_w = max(8, min(16, int(options.get("cell_size", 10))))
+    chart_w = max(660, n * (desired_bar_w + bar_gap) - bar_gap)
+    step = (chart_w + bar_gap) / n
+    bar_w = max(4.0, step - bar_gap)
+    bar_rx = min(bar_w / 2.0, 4.0)
+
+    total_w = int(round(pad_left + chart_w + pad_right))
+    total_h = int(round(pad_top + chart_h + pad_bottom))
+
+    # Build themed gradients + soft glow
+    defs = (
+        '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&amp;display=swap\');</style>'
+        f'<linearGradient id="barGradPeak" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{esc(palette[4])}"/>'
+        f'<stop offset="100%" stop-color="{esc(palette[2])}" stop-opacity="0.82"/>'
+        f'</linearGradient>'
+        f'<linearGradient id="barGradHigh" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{esc(palette[3])}"/>'
+        f'<stop offset="100%" stop-color="{esc(palette[1])}" stop-opacity="0.8"/>'
+        f'</linearGradient>'
+        f'<linearGradient id="barGradMid" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{esc(palette[2])}"/>'
+        f'<stop offset="100%" stop-color="{esc(palette[1])}" stop-opacity="0.72"/>'
+        f'</linearGradient>'
+        f'<filter id="barGlow" x="-40%" y="-20%" width="180%" height="150%">'
+        f'<feGaussianBlur stdDeviation="2.6" result="blur"/>'
+        f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
+        f'</filter>'
+    )
 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
-        f'viewBox="0 0 {total_w} {total_h}" role="img">',
-        f'<defs><style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style></defs>',
-        rect(0, 0, total_w, total_h, bg, 12),
+        f'viewBox="0 0 {total_w} {total_h}" role="img" aria-label="Weekly contribution bar chart">',
+        f"<title>Weekly contributions — {total:,} total</title>",
+        f"<defs>{defs}</defs>",
+        rect(0, 0, total_w, total_h, bg, 12, extra=f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""),
     ]
 
+    # Header bar: title + year pill + compact stat chips
+    title_x = pad_left
+    parts.append(text("Weekly Activity", title_x, 26, text_color, 13, font, weight="700"))
+    if show_year and year_label:
+        pill_x = title_x + 106
+        pill_w = max(46, len(year_label) * 7 + 14)
+        parts.append(rect(pill_x, 14, pill_w, 16, accent, 8, extra='fill-opacity="0.16"'))
+        parts.append(text(year_label, pill_x + pill_w / 2, 25.5, accent, 9.5, font, anchor="middle", weight="600"))
+
+    # Right-aligned header stat pills
+    chips = [
+        ("AVG", f"{avg_val:.1f}/wk", muted),
+        ("PEAK", f"{max_val:,}/wk", accent),
+        ("STREAK", f"{stats.get('longest_streak', 0)}d", text_color),
+    ]
+    rx_cursor = total_w - pad_right
+    for chip_label, chip_val, val_color in reversed(chips):
+        content = f"{chip_label} {chip_val}"
+        cw = max(66, len(content) * 6.0 + 18)
+        cx = rx_cursor - cw
+        parts.append(rect(cx, 12, cw, 20, empty, 10, extra=f'stroke="{esc(border)}" stroke-opacity="0.65" stroke-width="0.8"' if border != "transparent" else ""))
+        parts.append(text(chip_label, cx + 9, 25.5, muted, 8.5, font, weight="600"))
+        parts.append(text(chip_val, cx + cw - 9, 25.5, val_color, 9.5, font, anchor="end", weight="700"))
+        rx_cursor = cx - 8
+
+    # Horizontal dashed gridlines + y-axis scale
+    base_y = pad_top + chart_h
+    for frac in (0.25, 0.5, 0.75, 1.0):
+        gy = base_y - frac * chart_h
+        parts.append(
+            f'<line x1="{pad_left:.1f}" y1="{gy:.1f}" x2="{pad_left + chart_w:.1f}" y2="{gy:.1f}" '
+            f'stroke="{esc(muted)}" stroke-opacity="0.16" stroke-dasharray="3,4" stroke-width="1"/>'
+        )
+        parts.append(
+            text(f"{int(round(frac * max_val))}", pad_left - 8, gy + 3.5, muted, 9, font, anchor="end")
+        )
+
+    # Background track slots + gradient capsule bars
     for i, val in enumerate(weekly_totals):
-        h = max(1, int((val / max_val) * max_bar_h)) if max_val else 1
-        level = level_from_count(val)
-        fill = palette[min(level, 4)]
-        x = pad + i * (bar_width + cell_gap)
-        y = pad + max_bar_h - h
-        parts.append(rect(x, y, bar_width, h, fill, 1))
+        bx = pad_left + i * step
+        # Subtle full-height track slot
+        parts.append(rect(bx, pad_top, bar_w, chart_h, empty, bar_rx, extra='fill-opacity="0.45"'))
+        if val <= 0:
+            continue
+        ratio = val / max_val
+        bh = max(4.0, ratio * chart_h)
+        by = base_y - bh
+        is_peak = peak_idx is not None and i == peak_idx
+        if is_peak or ratio >= 0.78:
+            fill = "url(#barGradPeak)"
+        elif ratio >= 0.45:
+            fill = "url(#barGradHigh)"
+        elif ratio >= 0.2:
+            fill = "url(#barGradMid)"
+        else:
+            fill = palette[1]
+        extra = 'filter="url(#barGlow)"' if is_peak else ""
+        parts.append(rect(bx, by, bar_w, bh, fill, bar_rx, extra=extra))
+
+        # Crisp specular highlight cap inside tall bars
+        if bh >= 10:
+            parts.append(
+                f'<line x1="{bx + 2:.1f}" y1="{by + 1.8:.1f}" x2="{bx + bar_w - 2:.1f}" y2="{by + 1.8:.1f}" '
+                f'stroke="#ffffff" stroke-opacity="0.28" stroke-width="1" stroke-linecap="round"/>'
+            )
+
+        # Floating peak callout dot & badge
+        if is_peak:
+            pcx = bx + bar_w / 2.0
+            parts.append(f'<circle cx="{pcx:.1f}" cy="{by - 6:.1f}" r="2.6" fill="{esc(accent)}" filter="url(#barGlow)"/>')
+            tag = f"{val:,}"
+            tw = max(24, len(tag) * 6.2 + 10)
+            tx = max(pad_left, min(pad_left + chart_w - tw, pcx - tw / 2.0))
+            ty = max(36.0, by - 25.0)
+            parts.append(rect(tx, ty, tw, 14, accent, 7))
+            parts.append(text(tag, tx + tw / 2.0, ty + 10.2, bg, 8.5, font, anchor="middle", weight="700"))
+
+    # Average dashed reference line
+    if avg_val > 0:
+        avg_y = base_y - (avg_val / max_val) * chart_h
+        parts.append(
+            f'<line x1="{pad_left:.1f}" y1="{avg_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{avg_y:.1f}" '
+            f'stroke="{esc(accent)}" stroke-opacity="0.55" stroke-dasharray="5,4" stroke-width="1.1"/>'
+        )
+        parts.append(
+            text("avg", pad_left + chart_w - 2, avg_y - 3, accent, 8, font, anchor="end", weight="600")
+        )
+
+    # Crisp baseline
+    parts.append(
+        f'<line x1="{pad_left:.1f}" y1="{base_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{base_y:.1f}" '
+        f'stroke="{esc(muted)}" stroke-opacity="0.35" stroke-width="1"/>'
+    )
+
+    # Month labels along x-axis
+    if show_month and weeks:
+        last_month = None
+        last_label_wi = -4
+        for wi, week in enumerate(weeks):
+            day = next((d for d in week if d is not None), None)
+            if not day:
+                continue
+            try:
+                dt = date.fromisoformat(day["date"])
+            except Exception:
+                continue
+            if dt.month != last_month and wi - last_label_wi >= 3:
+                last_month = dt.month
+                last_label_wi = wi
+                lx = pad_left + wi * step + bar_w / 2.0
+                parts.append(text(month_abbr[dt.month], lx, base_y + 14, muted, 9.5, font, anchor="middle"))
+
+    # Footer: mini intensity legend + total contributions
+    footer_y = total_h - 10
+    if show_legend:
+        lx = pad_left
+        parts.append(text("Low", lx, footer_y, muted, 9, font))
+        lx += 24
+        for c in palette:
+            parts.append(rect(lx, footer_y - 8, 9, 9, c, 2.5))
+            lx += 12
+        parts.append(text("High", lx + 3, footer_y, muted, 9, font))
 
     if show_total:
-        total = sum(weekly_totals)
         label = f"{total:,} contributions"
         if show_year and year_label:
             label = f"{label} in {year_label}"
         parts.append(
-            text(label, total_w - pad, total_h - 6, text_color, 11, font, anchor="end")
+            text(label, total_w - pad_right, footer_y, text_color, 10.5, font, anchor="end", weight="600")
         )
 
     parts.append("</svg>")
