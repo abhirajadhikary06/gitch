@@ -48,7 +48,7 @@ const NOTIFICATIONS = [
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen flex flex-col overflow-hidden bg-[#030705] text-white selection:bg-emerald-500/30 selection:text-emerald-100">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#030705] text-white selection:bg-emerald-500/30 selection:text-emerald-100">
       {/* Top Navbar */}
       <header className="sticky top-0 z-50 shrink-0 bg-[#030705]/75 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
@@ -65,6 +65,12 @@ export default function LandingPage() {
           <nav className="flex items-center gap-6 text-sm text-emerald-100/75">
             <Link
               href="/studio"
+              className="hidden sm:inline underline decoration-emerald-500/40 underline-offset-4 hover:text-white hover:decoration-emerald-400 transition-colors"
+            >
+              Features
+            </Link>
+            <Link
+              href="/studio"
               className="inline-flex items-center gap-1.5 underline decoration-emerald-400/60 underline-offset-4 font-medium text-emerald-300 hover:text-emerald-200 transition-colors"
             >
               Open Studio
@@ -75,7 +81,7 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative flex flex-1 flex-col justify-center overflow-hidden py-8 sm:py-10">
+      <section className="relative flex flex-1 flex-col justify-center overflow-x-clip py-6 sm:py-8">
         {/* Ambient green spotlight */}
         <div
           className="pointer-events-none absolute left-1/2 top-[58%] h-[620px] w-[960px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-35 blur-3xl"
@@ -110,28 +116,28 @@ export default function LandingPage() {
         </div>
 
         {/* Collage Showcase Stage */}
-        <div className="relative mx-auto mt-12 max-w-6xl px-4 sm:mt-16">
-          <div className="relative mx-auto flex min-h-[430px] sm:min-h-[490px] items-center justify-center">
+        <div className="relative mx-auto mt-8 w-full max-w-6xl px-4 sm:mt-10">
+          <div className="relative mx-auto flex min-h-[460px] sm:min-h-[510px] items-center justify-center pb-6">
             {/* Floating icon doodles — top left */}
-            <div className="pointer-events-none absolute left-[4%] top-[6%] hidden lg:flex h-12 w-12 -rotate-12 items-center justify-center rounded-full border-[3px] border-white bg-emerald-500 text-emerald-950 shadow-xl">
+            <div className="pointer-events-none absolute left-[2%] top-[4%] sm:left-[4%] flex h-11 w-11 sm:h-12 sm:w-12 -rotate-12 items-center justify-center rounded-full border-[3px] border-white bg-emerald-500 text-emerald-950 shadow-xl">
               <Code2 className="h-5 w-5" />
             </div>
-            <div className="pointer-events-none absolute left-[18%] top-[10%] hidden md:flex h-9 w-9 rotate-12 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-950/80 text-emerald-300 shadow-lg">
+            <div className="pointer-events-none absolute left-[16%] top-[9%] sm:left-[18%] flex h-9 w-9 rotate-12 items-center justify-center rounded-full border border-emerald-400/30 bg-emerald-950/80 text-emerald-300 shadow-lg">
               <Terminal className="h-4 w-4" />
             </div>
 
             {/* Floating sticker — bottom left */}
-            <div className="pointer-events-none absolute bottom-[12%] left-[2%] z-20 hidden lg:block -rotate-12 rounded-xl border-[3px] border-white bg-[#ecfdf5] px-3.5 py-2 shadow-2xl">
-              <div className="text-[11px] font-black leading-none tracking-tight text-emerald-900">
+            <div className="pointer-events-none absolute bottom-[8%] left-[1%] sm:left-[2%] z-20 -rotate-12 rounded-xl border-[3px] border-white bg-[#ecfdf5] px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-2xl">
+              <div className="text-[10px] sm:text-[11px] font-black leading-none tracking-tight text-emerald-900">
                 LIVE README
               </div>
-              <div className="mt-0.5 text-[11px] font-black leading-none tracking-tight text-emerald-600">
+              <div className="mt-0.5 text-[10px] sm:text-[11px] font-black leading-none tracking-tight text-emerald-600">
                 SVG EMBED
               </div>
             </div>
 
             {/* Left stacked notification cards */}
-            <div className="pointer-events-none absolute left-[4%] top-[24%] z-10 hidden md:block w-64 space-y-2.5 lg:left-[8%] lg:w-72">
+            <div className="pointer-events-none absolute left-[2%] top-[22%] z-10 hidden sm:block w-56 md:w-64 space-y-2.5 lg:left-[6%] lg:w-72">
               <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-emerald-200/60">
                 <Flame className="h-3 w-3 text-emerald-400" />
                 Graph Notifications
@@ -243,30 +249,30 @@ export default function LandingPage() {
             </div>
 
             {/* Oversized die-cut green flame sticker behind right side */}
-            <div className="pointer-events-none absolute right-[13%] top-[34%] z-10 hidden md:flex h-36 w-36 rotate-12 items-center justify-center rounded-[2.5rem] border-[6px] border-white bg-gradient-to-br from-lime-300 via-emerald-400 to-green-700 shadow-2xl">
-              <Flame className="h-20 w-20 text-emerald-950" strokeWidth={2.2} />
+            <div className="pointer-events-none absolute right-[8%] top-[32%] z-10 hidden sm:flex h-32 w-32 md:h-36 md:w-36 lg:right-[13%] rotate-12 items-center justify-center rounded-[2.5rem] border-[6px] border-white bg-gradient-to-br from-lime-300 via-emerald-400 to-green-700 shadow-2xl">
+              <Flame className="h-16 w-16 md:h-20 md:w-20 text-emerald-950" strokeWidth={2.2} />
             </div>
 
             {/* Right floating icon bubbles */}
-            <div className="pointer-events-none absolute right-[18%] top-[12%] z-10 hidden md:flex h-11 w-11 -rotate-6 items-center justify-center rounded-full border-2 border-emerald-200/40 bg-emerald-500/20 text-emerald-300 backdrop-blur shadow-lg">
+            <div className="pointer-events-none absolute right-[16%] top-[10%] z-10 flex h-10 w-10 sm:h-11 sm:w-11 -rotate-6 items-center justify-center rounded-full border-2 border-emerald-200/40 bg-emerald-500/20 text-emerald-300 backdrop-blur shadow-lg">
               <Sparkles className="h-5 w-5" />
             </div>
-            <div className="pointer-events-none absolute right-[3%] top-[4%] z-10 hidden lg:flex h-16 w-16 rotate-6 items-center justify-center rounded-full border-[3px] border-white bg-gradient-to-br from-emerald-400 to-teal-600 text-emerald-950 shadow-2xl">
-              <GitBranch className="h-7 w-7" />
+            <div className="pointer-events-none absolute right-[2%] top-[3%] z-10 flex h-12 w-12 sm:h-16 sm:w-16 rotate-6 items-center justify-center rounded-full border-[3px] border-white bg-gradient-to-br from-emerald-400 to-teal-600 text-emerald-950 shadow-2xl">
+              <GitBranch className="h-6 w-6 sm:h-7 sm:w-7" />
             </div>
 
             {/* Tilted white sticker — right */}
-            <div className="pointer-events-none absolute right-[4%] top-[32%] z-20 hidden lg:block rotate-12 rounded-xl border-[3px] border-white bg-[#f0fdf4] px-3.5 py-2 shadow-2xl">
-              <div className="text-sm font-black leading-none text-emerald-600">
+            <div className="pointer-events-none absolute right-[1%] top-[29%] sm:right-[3%] z-20 rotate-12 rounded-xl border-[3px] border-white bg-[#f0fdf4] px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-2xl">
+              <div className="text-xs sm:text-sm font-black leading-none text-emerald-600">
                 16 THEMES
               </div>
-              <div className="text-xs font-black leading-tight text-emerald-950">
+              <div className="text-[11px] sm:text-xs font-black leading-tight text-emerald-950">
                 NOT JUST 1
               </div>
             </div>
 
             {/* Bottom-right floating widget card */}
-            <div className="pointer-events-none absolute bottom-[6%] right-[4%] z-30 hidden md:block w-72 rounded-2xl border border-emerald-400/25 bg-[#0c1610]/95 p-4 backdrop-blur-md shadow-[0_20px_50px_rgba(0,0,0,0.65)] lg:right-[10%]">
+            <div className="pointer-events-none absolute bottom-[4%] right-[2%] z-30 hidden sm:block w-64 md:w-72 rounded-2xl border border-emerald-400/25 bg-[#0c1610]/95 p-4 backdrop-blur-md shadow-[0_20px_50px_rgba(0,0,0,0.65)] lg:right-[8%]">
               <div className="flex items-center gap-1.5 mb-2.5">
                 {[0, 1, 2, 3, 4].map((dot) => (
                   <span
