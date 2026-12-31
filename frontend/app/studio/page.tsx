@@ -74,6 +74,9 @@ export default function StudioPage() {
       if (config.primary) overrides.primary = config.primary;
       if (config.secondary) overrides.secondary = config.secondary;
       if (config.bg) overrides.bg = config.bg;
+      if (config.show_glow !== undefined) overrides.show_glow = config.show_glow;
+      if (config.glow_color) overrides.glow_color = config.glow_color;
+      if (config.glow_blur !== undefined) overrides.glow_blur = config.glow_blur;
 
       const result = await generateSvg(
         contributions.days,

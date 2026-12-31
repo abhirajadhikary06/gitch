@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
@@ -43,7 +44,7 @@ const DISPLAY_TOGGLES = [
 
 const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };
 
-type SectionKey = "theme" | "viz" | "grid" | "display";
+type SectionKey = "theme" | "colors" | "viz" | "grid" | "display";
 
 interface StudioSidebarProps {
   themes: ThemeMeta[];
@@ -99,10 +100,36 @@ export function StudioSidebar({
   const [search, setSearch] = useState("");
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     theme: true,
+    colors: false,
     viz: true,
     grid: true,
     display: true,
   });
+
+  const activeTheme = useMemo(
+    () => themes.find((t) => t.id === config.theme_id),
+    [themes, config.theme_id]
+  );
+
+  const colorsDirty = Boolean(
+    config.primary ||
+      config.secondary ||
+      config.bg ||
+      config.show_glow !== undefined ||
+      config.glow_color ||
+      config.glow_blur !== undefined
+  );
+
+  function resetColors() {
+    updateConfig({
+      primary: undefined,
+      secondary: undefined,
+      bg: undefined,
+      show_glow: undefined,
+      glow_color: undefined,
+      glow_blur: undefined,
+    });
+  }
 
   const filteredThemes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -143,6 +170,7 @@ export function StudioSidebar({
         {(
           [
             ["theme", Palette, "Themes"],
+            ["colors", Sparkles, "Colors & Glow"],
             ["viz", LayoutGrid, "Visualization"],
             ["grid", SlidersHorizontal, "Grid"],
             ["display", Eye, "Display"],
@@ -274,6 +302,114 @@ export function StudioSidebar({
                 </button>
               );
             })}
+          </div>
+        </PanelSection>
+
+        {/* Custom colors & glow overrides */}
+        <PanelSection
+          title="Colors & Glow"
+          icon={Sparkles}
+          open={openSections.colors}
+          onToggle={() => toggleSection("colors")}
+          action={
+            colorsDirty ? (
+              <button
+                type="button"
+                onClick={resetColors}
+                title="Reset color & glow overrides"
+                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                Reset
+              </button>
+            ) : null
+          }
+        >
+          <div className="space-y-3">
+            {(
+              [
+                ["primary", "Primary", activeTheme?.preview_colors.accent || "#39d353"],
+                ["secondary", "Secondary", activeTheme?.preview_colors.empty || "#161b22"],
+                ["bg", "Background", activeTheme?.preview_colors.bg || "#0d1117"],
+              ] as const
+            ).map(([key, label, fallback]) => {
+              const value = (config[key] as string | undefined) || fallback;
+              return (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">{label}</span>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/60 bg-secondary/40 px-2 py-1 hover:border-border transition-colors">
+                    <input
+                      type="color"
+                      value={value.startsWith("#") ? value : fallback}
+                      onChange={(e) => updateConfig({ [key]: e.target.value })}
+                      className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[10px] uppercase text-foreground">
+                      {value.startsWith("#") ? value : "custom"}
+                    </span>
+                  </label>
+                </div>
+              );
+            })}
+
+            <div className="my-1 h-px bg-border/50" />
+
+            <div className="flex items-center justify-between rounded-lg px-1 py-0.5">
+              <label
+                htmlFor="toggle-show-glow"
+                className="cursor-pointer text-xs text-muted-foreground select-none"
+              >
+                Glow effect
+              </label>
+              <Switch
+                id="toggle-show-glow"
+                checked={Boolean(config.show_glow)}
+                onCheckedChange={(checked) => updateConfig({ show_glow: checked })}
+              />
+            </div>
+
+            {config.show_glow && (
+              <div className="space-y-2.5 pt-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">Glow color</span>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border/60 bg-secondary/40 px-2 py-1 hover:border-border transition-colors">
+                    <input
+                      type="color"
+                      value={
+                        config.glow_color ||
+                        config.primary ||
+                        activeTheme?.preview_colors.accent ||
+                        "#39d353"
+                      }
+                      onChange={(e) => updateConfig({ glow_color: e.target.value })}
+                      className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[10px] uppercase text-foreground">
+                      {config.glow_color ||
+                        config.primary ||
+                        activeTheme?.preview_colors.accent ||
+                        "#39d353"}
+                    </span>
+                  </label>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">Glow blur</span>
+                    <span className="rounded-md bg-secondary/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                      {config.glow_blur ?? 3}px
+                    </span>
+                  </div>
+                  <Slider
+                    min={1}
+                    max={10}
+                    step={0.5}
+                    value={[config.glow_blur ?? 3]}
+                    onValueChange={([v]) => updateConfig({ glow_blur: v })}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </PanelSection>
 

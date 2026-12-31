@@ -47,6 +47,9 @@ export type DesignConfig = {
   primary?: string;
   secondary?: string;
   bg?: string;
+  show_glow?: boolean;
+  glow_color?: string;
+  glow_blur?: number;
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
