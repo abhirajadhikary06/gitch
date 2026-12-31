@@ -253,7 +253,22 @@ def render_calendar_svg(
 
     # Month labels
     if show_month and weeks:
+        # Determine the dominant year (most days' year) to avoid showing
+        # Dec labels that bleed in from the prior year at position 0.
+        year_counts: dict[int, int] = {}
+        for week in weeks:
+            for d in week:
+                if d is None:
+                    continue
+                try:
+                    year_counts[date.fromisoformat(d["date"]).year] = \
+                        year_counts.get(date.fromisoformat(d["date"]).year, 0) + 1
+                except Exception:
+                    pass
+        dominant_year = max(year_counts, key=lambda y: year_counts[y]) if year_counts else None
+
         last_month = None
+        last_label_wi = -4  # track column of last placed label to avoid overlap
         for wi, week in enumerate(weeks):
             # find first non-null day
             day = next((d for d in week if d is not None), None)
@@ -264,12 +279,19 @@ def render_calendar_svg(
             except Exception:
                 continue
             m = dt.month
-            if m != last_month:
+            # Skip months from a prior year bleeding into the first columns
+            if dominant_year is not None and dt.year < dominant_year:
                 last_month = m
-                x = layout["pad_left"] + wi * (cell_size + cell_gap)
-                parts.append(
-                    text(month_abbr[m], x, layout["pad_top"] - 6, muted, font_size - 1, font)
-                )
+                continue
+            if m != last_month:
+                # Require at least 2 columns gap between labels to avoid overlap
+                if wi - last_label_wi >= 2:
+                    last_month = m
+                    last_label_wi = wi
+                    x = layout["pad_left"] + wi * (cell_size + cell_gap)
+                    parts.append(
+                        text(month_abbr[m], x, layout["pad_top"] - 6, muted, font_size - 1, font)
+                    )
 
     # Cells
     for wi, week in enumerate(weeks):
