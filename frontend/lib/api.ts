@@ -158,6 +158,14 @@ export function publicBadgeUrl(
   return `${API_URL}/heatmap/${encodeURIComponent(username)}/badge.svg?${q}`;
 }
 
+export function publicLanguagesCardUrl(
+  username: string,
+  theme = "classic"
+): string {
+  const q = new URLSearchParams({ theme });
+  return `${API_URL}/heatmap/${encodeURIComponent(username)}/languages.svg?${q}`;
+}
+
 export type SavedDesign = {
   id: number;
   public_id: string;
