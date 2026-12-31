@@ -358,6 +358,7 @@ def render_bars_svg(
     bar_width = int(options.get("cell_size", 6))
     max_bar_h = int(options.get("max_bar_height", 40))
     show_total = options.get("show_total", True)
+    show_year = options.get("show_year", False)
 
     bg = sanitize_color(theme.get("bg", "#0d1117"))
     empty = sanitize_color(theme.get("empty", "#161b22"))
@@ -369,6 +370,17 @@ def render_bars_svg(
     muted = sanitize_color(theme.get("text_muted", "#7d8590"))
     font = theme.get("font_family", "sans-serif")
     accent = sanitize_color(theme.get("accent", "#39d353"))
+
+    # Compute year range label
+    year_label = ""
+    if days:
+        try:
+            sorted_days = sorted(days, key=lambda d: d["date"])
+            y0 = date.fromisoformat(sorted_days[0]["date"]).year
+            y1 = date.fromisoformat(sorted_days[-1]["date"]).year
+            year_label = str(y0) if y0 == y1 else f"{y0}–{y1}"
+        except Exception:
+            pass
 
     weeks = group_by_weeks(days)
     weekly_totals: list[int] = []
@@ -385,6 +397,7 @@ def render_bars_svg(
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
         f'viewBox="0 0 {total_w} {total_h}" role="img">',
+        f'<defs><style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style></defs>',
         rect(0, 0, total_w, total_h, bg, 0),
     ]
 
@@ -398,8 +411,11 @@ def render_bars_svg(
 
     if show_total:
         total = sum(weekly_totals)
+        label = f"{total:,} contributions"
+        if show_year and year_label:
+            label = f"{label} in {year_label}"
         parts.append(
-            text(f"{total:,} contributions", total_w - pad, total_h - 6, text_color, 11, font, anchor="end")
+            text(label, total_w - pad, total_h - 6, text_color, 11, font, anchor="end")
         )
 
     parts.append("</svg>")
@@ -510,6 +526,7 @@ def render_timeline_svg(
     font = theme.get("font_family", "sans-serif")
     font_size = float(theme.get("font_size", 11))
     show_total = options.get("show_total", True)
+    show_year = options.get("show_year", False)
     show_glow = bool(theme.get("show_glow", False))
     glow_color = sanitize_color(theme.get("glow_color", accent))
 
@@ -520,6 +537,16 @@ def render_timeline_svg(
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">'
             f'{rect(0, 0, width, height, bg)}</svg>'
         )
+
+    # Compute year range label
+    year_label = ""
+    if sorted_days:
+        try:
+            y0 = date.fromisoformat(sorted_days[0]["date"]).year
+            y1 = date.fromisoformat(sorted_days[-1]["date"]).year
+            year_label = str(y0) if y0 == y1 else f"{y0}–{y1}"
+        except Exception:
+            pass
 
     counts = [d.get("count", 0) for d in sorted_days]
     max_count = max(counts) if counts else 1
@@ -611,8 +638,11 @@ def render_timeline_svg(
 
     # Total label
     if show_total:
+        total_label = f"{total:,} contributions"
+        if show_year and year_label:
+            total_label = f"{total_label} in {year_label}"
         parts.append(
-            text(f"{total:,} contributions", width - pad_right, height - pad_bottom + 14,
+            text(total_label, width - pad_right, height - pad_bottom + 14,
                  text_color, font_size, font, anchor="end", weight="500")
         )
 
