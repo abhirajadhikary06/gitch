@@ -259,9 +259,19 @@ def public_badge_svg(username: str):
     kind = request.args.get("kind", "rank")
     theme_id = request.args.get("theme", "classic")
     years = max(1, min(request.args.get("years", 1, type=int), 5))
+    custom_score = request.args.get("score")
     overrides = _parse_overrides(request.args)
 
     try:
+        if kind.lower() == "score" and custom_score is not None:
+            svg = generate_badge_svg(
+                stats={},
+                kind="score",
+                theme_id=theme_id,
+                theme_overrides=overrides,
+                custom_value=custom_score,
+            )
+            return _svg_response(svg, "public, max-age=300")
         svc = ContributionService()
         data = svc.fetch_and_cache(username, years=years)
         stats = compute_stats(data["days"])

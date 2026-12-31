@@ -3726,10 +3726,11 @@ def generate_badge_svg(
     kind: str = "rank",
     theme_id: str = "classic",
     theme_overrides: dict[str, Any] | None = None,
+    custom_value: str | None = None,
 ) -> str:
     """Render a compact standalone theme-matched achievement badge SVG.
 
-    Supported `kind` values: rank | streak | peak | weekend | consistency | total
+    Supported `kind` values: rank | streak | peak | weekend | consistency | total | score
     """
     theme = merge_theme_overrides(get_theme(theme_id), theme_overrides)
     bg = sanitize_color(theme.get("bg", "#0d1117"))
@@ -3750,6 +3751,7 @@ def generate_badge_svg(
         "weekend": ("calendar", "WEEKEND", f"{weekend_pct}% warrior" if weekend_pct >= 25 else f"{weekend_pct}%"),
         "consistency": ("trophy", "ACTIVE", f"{stats.get('consistency_pct', 0)}%"),
         "total": ("code", "COMMITS", f"{stats.get('total', 0):,}"),
+        "score": ("trophy", "HIGH SCORE", str(custom_value or "0")[:16]),
     }
     icon_name, label, value = badge_map.get(kind.lower(), badge_map["rank"])
 

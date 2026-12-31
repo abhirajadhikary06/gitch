@@ -7,7 +7,16 @@ export interface GameTheme {
   levels: string[];
 }
 
+export interface GameContributionStats {
+  username?: string;
+  total: number;
+  peakCount: number;
+  activeDays: number;
+  days?: { date: string; count: number; level?: number }[];
+}
+
 export interface GameProps {
   theme: GameTheme;
   onScore: (score: number) => void;
+  contributionStats?: GameContributionStats;
 }

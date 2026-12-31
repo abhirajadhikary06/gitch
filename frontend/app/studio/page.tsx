@@ -621,6 +621,7 @@ export default function StudioPage() {
         onClose={() => setArcadeOpen(false)}
         theme={activeTheme}
         customPrimary={config.primary}
+        contributions={contributions}
       />
     </div>
   );

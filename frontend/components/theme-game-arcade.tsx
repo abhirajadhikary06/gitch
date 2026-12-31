@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Gamepad2, Trophy, X } from "lucide-react";
-import type { ThemeMeta } from "@/lib/api";
-import type { GameProps, GameTheme } from "./games/types";
+import { Copy, Gamepad2, Trophy, X, Zap } from "lucide-react";
+import { toast } from "sonner";
+import type { ContributionData, ThemeMeta } from "@/lib/api";
+import type { GameContributionStats, GameProps, GameTheme } from "./games/types";
 import {
   ClassicPushGame,
   MinimalZenGame,
@@ -149,6 +150,7 @@ interface ThemeGameArcadeProps {
   onClose: () => void;
   theme?: ThemeMeta;
   customPrimary?: string;
+  contributions?: ContributionData | null;
 }
 
 export function ThemeGameArcade({
@@ -156,6 +158,7 @@ export function ThemeGameArcade({
   onClose,
   theme,
   customPrimary,
+  contributions,
 }: ThemeGameArcadeProps) {
   const themeId = theme?.id || "classic";
   const entry = GAME_REGISTRY[themeId] || GAME_REGISTRY.classic;
@@ -173,17 +176,52 @@ export function ThemeGameArcade({
 
   const [highScore, setHighScore] = useState(0);
 
+  const contributionStats: GameContributionStats | undefined = useMemo(() => {
+    if (!contributions?.days?.length) return undefined;
+    const peakCount = Math.max(
+      0,
+      ...contributions.days.map((d) => d.count || 0)
+    );
+    const activeDays = contributions.days.filter((d) => (d.count || 0) > 0).length;
+    return {
+      username: contributions.username,
+      total: contributions.total_contributions,
+      peakCount,
+      activeDays,
+      days: contributions.days,
+    };
+  }, [contributions]);
+
+  // Real-data bonus multiplier (up to 1.5x when user has strong activity!)
+  const bonusMult = useMemo(() => {
+    if (!contributionStats) return 1;
+    if (contributionStats.peakCount >= 40) return 1.5;
+    if (contributionStats.peakCount >= 20) return 1.25;
+    if (contributionStats.activeDays >= 100) return 1.15;
+    return 1;
+  }, [contributionStats]);
+
   useEffect(() => {
     if (open) setHighScore(readHighScore(themeId));
   }, [open, themeId]);
 
   const handleScore = useCallback(
-    (score: number) => {
+    (rawScore: number) => {
+      const score = Math.round(rawScore * bonusMult);
       writeHighScore(themeId, score);
       setHighScore((prev) => Math.max(prev, score));
     },
-    [themeId]
+    [themeId, bonusMult]
   );
+
+  function copyScoreBadge() {
+    const apiBase =
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+    const user = contributions?.username || "gitch";
+    const url = `${apiBase}/heatmap/${encodeURIComponent(user)}/badge.svg?kind=score&score=${highScore}&theme=${encodeURIComponent(themeId)}`;
+    navigator.clipboard.writeText(`![${entry.title} High Score](${url})`);
+    toast.success("High-score badge Markdown copied!");
+  }
 
   if (!open) return null;
 
@@ -210,11 +248,17 @@ export function ThemeGameArcade({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={copyScoreBadge}
+              title="Copy shareable high-score badge Markdown"
+              className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+            >
               <Trophy className="h-3 w-3" />
               BEST {highScore}
-            </span>
+              <Copy className="h-2.5 w-2.5 opacity-70" />
+            </button>
             <button
               type="button"
               onClick={onClose}
@@ -226,10 +270,29 @@ export function ThemeGameArcade({
           </div>
         </div>
 
-        <p className="mb-4 text-xs text-muted-foreground">{entry.subtitle}</p>
+        <p className="mb-3 text-xs text-muted-foreground">{entry.subtitle}</p>
+
+        {contributionStats && (
+          <div className="mb-4 flex items-center justify-between rounded-lg border border-primary/25 bg-primary/10 px-3 py-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+              <Zap className="h-3 w-3" />
+              Synced with @{contributionStats.username} · peak {contributionStats.peakCount}
+            </span>
+            {bonusMult > 1 && (
+              <span className="rounded bg-primary/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                {bonusMult}× BONUS
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="flex justify-center">
-          <ActiveGame key={themeId} theme={gameTheme} onScore={handleScore} />
+          <ActiveGame
+            key={themeId}
+            theme={gameTheme}
+            onScore={handleScore}
+            contributionStats={contributionStats}
+          />
         </div>
       </div>
     </div>
