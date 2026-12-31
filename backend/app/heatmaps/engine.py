@@ -1008,6 +1008,184 @@ def _render_aurora_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Sunset Gradient — horizon tracker, sun motif & Golden Hour HUD helpers
+# ---------------------------------------------------------------------------
+
+def _sunset_tier(total: int) -> tuple[str, int | None]:
+    if total >= 3000:
+        return "Endless Summer", None
+    if total >= 1000:
+        return "Golden Hour", 3000
+    return "Dawn", 1000
+
+
+def _render_sunset_sun(cx: float, base_y: float) -> list[str]:
+    """Draw a minimal rising sun motif + horizon line above the peak week."""
+    r = 5.0
+    return [
+        # Soft radial halo behind sun
+        f'<circle cx="{cx:.1f}" cy="{base_y:.1f}" r="{r + 4.5:.1f}" fill="#f2cc8f" fill-opacity="0.16"/>',
+        # Half-sun disc
+        f'<path d="M {cx - r:.1f} {base_y:.1f} A {r:.1f} {r:.1f} 0 0 1 {cx + r:.1f} {base_y:.1f} Z" '
+        f'fill="#f2cc8f"/>',
+        # Minimal rays
+        f'<line x1="{cx:.1f}" y1="{base_y - r - 1.5:.1f}" x2="{cx:.1f}" y2="{base_y - r - 3.5:.1f}" stroke="#f2cc8f" stroke-width="1" stroke-linecap="round"/>',
+        f'<line x1="{cx - r - 1.2:.1f}" y1="{base_y - r * 0.7:.1f}" x2="{cx - r - 2.8:.1f}" y2="{base_y - r * 0.95:.1f}" stroke="#e07a5f" stroke-width="0.9" stroke-linecap="round"/>',
+        f'<line x1="{cx + r + 1.2:.1f}" y1="{base_y - r * 0.7:.1f}" x2="{cx + r + 2.8:.1f}" y2="{base_y - r * 0.95:.1f}" stroke="#e07a5f" stroke-width="0.9" stroke-linecap="round"/>',
+        # Horizon line
+        f'<line x1="{cx - 10:.1f}" y1="{base_y:.1f}" x2="{cx + 10:.1f}" y2="{base_y:.1f}" stroke="#e07a5f" stroke-width="1" stroke-linecap="round"/>',
+    ]
+
+
+def _render_sunset_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a horizon tier HUD footer (Dawn -> Golden Hour -> Endless Summer)."""
+    gold = "#f2cc8f"
+    coral = sanitize_color(theme.get("accent", "#e07a5f"))
+    muted = sanitize_color(theme.get("text_muted", "#a67c6d"))
+    tier, next_goal = _sunset_tier(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="6" fill="#231111" stroke="#4a2420" stroke-width="1"/>'
+    )
+
+    # Minimal sun glyph inside tier badge pill
+    badge_w = max(84.0, 26.0 + len(tier) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="4" fill="url(#sunsetBarGrad)" fill-opacity="0.24"/>'
+    )
+    parts.append(
+        f'<path d="M {x + 10:.1f} {y + 15:.1f} A 4.5 4.5 0 0 1 {x + 19:.1f} {y + 15:.1f} Z" fill="{gold}"/>'
+        f'<line x1="{x + 9:.1f}" y1="{y + 15:.1f}" x2="{x + 20:.1f}" y2="{y + 15:.1f}" stroke="{coral}" stroke-width="1"/>'
+    )
+    parts.append(
+        f'<text x="{x + 25:.1f}" y="{text_y:.1f}" fill="{gold}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(tier)}</text>'
+    )
+
+    # Warm streak summary
+    sx = x + badge_w + 16
+    parts.append(
+        f'<text x="{sx:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["longest_streak"]}d horizon streak · {stats["consistency_pct"]}% bright</text>'
+    )
+
+    # Right-aligned warm horizon progress bar
+    goal = next_goal or max(stats["total"], 3000)
+    progress = max(0.0, min(1.0, stats["total"] / goal))
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="#3a2020"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#sunsetBarGrad)"/>'
+    )
+
+    return parts
+
+
+# ---------------------------------------------------------------------------
+# Glassmorphism — collectible card sheen, frosted highlights & rarity HUD
+# ---------------------------------------------------------------------------
+
+def _glass_rarity(total: int) -> tuple[str, int | None, str]:
+    if total >= 3000:
+        return "Iridescent", None, "#c084fc"
+    if total >= 1000:
+        return "Prism", 3000, "#818cf8"
+    return "Frost", 1000, "#bae6fd"
+
+
+def _render_glass_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a collectible card rarity HUD footer (Frost -> Prism -> Iridescent)."""
+    muted = sanitize_color(theme.get("text_muted", "#94a3b8"))
+    rarity, next_goal, rarity_color = _glass_rarity(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="7" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>'
+    )
+
+    # Rarity pill with gem icon
+    badge_w = max(78.0, 26.0 + len(rarity) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="5" fill="{rarity_color}" fill-opacity="0.18" stroke="{rarity_color}" stroke-opacity="0.45" stroke-width="0.8"/>'
+    )
+    parts.append(_svg_icon("gem", x + 10, y + (box_h - 11) / 2, 11, rarity_color))
+    parts.append(
+        f'<text x="{x + 25:.1f}" y="{text_y:.1f}" fill="#f1f5f9" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(rarity)}</text>'
+    )
+
+    # Card edition number & stats
+    sx = x + badge_w + 16
+    edition = f"CARD #{stats['total']:04d}"
+    parts.append(
+        f'<text x="{sx:.1f}" y="{text_y:.1f}" fill="{rarity_color}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(edition)}</text>'
+    )
+    meta_x = sx + len(edition) * (fs * 0.58) + 16
+    parts.append(
+        f'<text x="{meta_x:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["longest_streak"]}d streak · {stats["consistency_pct"]}% active</text>'
+    )
+
+    # Right-aligned frosted rarity bar
+    goal = next_goal or max(stats["total"], 3000)
+    progress = max(0.0, min(1.0, stats["total"] / goal))
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="rgba(255,255,255,0.08)"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#glassSheenBorder)"/>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1396,9 +1574,11 @@ def render_calendar_svg(
     is_forest = theme.get("id") == "forest"
     is_ocean = theme.get("id") == "ocean_blue"
     is_aurora = theme.get("id") == "aurora"
+    is_sunset = theme.get("id") == "sunset_gradient"
+    is_glass = theme.get("id") == "glassmorphism"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora) else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
@@ -1409,7 +1589,13 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass) else 28) if show_hud else 0
+
+    peak_week_idx: int | None = None
+    if is_sunset and weeks:
+        wt_list = [sum((d or {}).get("count", 0) for d in wk if d) for wk in weeks]
+        if wt_list and max(wt_list) > 0:
+            peak_week_idx = wt_list.index(max(wt_list))
 
     aurora_intense_weeks: set[int] = set()
     if is_aurora and weeks:
@@ -1490,6 +1676,34 @@ def render_calendar_svg(
             '<feGaussianBlur stdDeviation="8"/>'
             '</filter>'
         )
+    elif is_sunset:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="sunsetHorizonGrad" x1="0%" y1="100%" x2="0%" y2="0%">'
+            '<stop offset="0%" stop-color="#c44536" stop-opacity="0.2"/>'
+            '<stop offset="50%" stop-color="#e07a5f" stop-opacity="0.06"/>'
+            '<stop offset="100%" stop-color="#1a0a0a" stop-opacity="0"/>'
+            '</linearGradient>'
+            '<linearGradient id="sunsetBarGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            '<stop offset="0%" stop-color="#c44536"/>'
+            '<stop offset="55%" stop-color="#e07a5f"/>'
+            '<stop offset="100%" stop-color="#f2cc8f"/>'
+            '</linearGradient>'
+        )
+    elif is_glass:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="glassSheenBorder" x1="0%" y1="0%" x2="100%" y2="100%">'
+            '<stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.65"/>'
+            '<stop offset="50%" stop-color="#818cf8" stop-opacity="0.55"/>'
+            '<stop offset="100%" stop-color="#c084fc" stop-opacity="0.65"/>'
+            '</linearGradient>'
+            '<linearGradient id="glassReflection" x1="0%" y1="0%" x2="60%" y2="100%">'
+            '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.09"/>'
+            '<stop offset="45%" stop-color="#ffffff" stop-opacity="0.02"/>'
+            '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>'
+            '</linearGradient>'
+        )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
     if show_glow:
@@ -1518,6 +1732,19 @@ def render_calendar_svg(
             layout["pad_left"], layout["pad_top"], layout["grid_h"],
             cell_size, cell_gap, sorted(aurora_intense_weeks),
         ))
+    elif is_sunset:
+        parts.append(
+            f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
+            f'fill="url(#sunsetHorizonGrad)" pointer-events="none"/>'
+        )
+        if peak_week_idx is not None:
+            sun_cx = layout["pad_left"] + peak_week_idx * (cell_size + cell_gap) + cell_size / 2.0
+            parts.extend(_render_sunset_sun(sun_cx, layout["pad_top"] - 2))
+    elif is_glass:
+        parts.append(
+            f'<rect x="0.75" y="0.75" width="{w - 1.5:.2f}" height="{h - 1.5:.2f}" rx="12" ry="12" '
+            f'fill="url(#glassReflection)" stroke="url(#glassSheenBorder)" stroke-width="1.4" pointer-events="none"/>'
+        )
 
     # Weekday labels
     if show_weekday:
@@ -1636,6 +1863,18 @@ def render_calendar_svg(
             elif is_aurora:
                 aurora_glow = 'filter="url(#glow)"' if (show_glow and (level >= 3 or (wi in aurora_intense_weeks and level >= 2))) else ""
                 parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=aurora_glow))
+            elif is_sunset:
+                warm_stroke = 'stroke="#f2cc8f" stroke-opacity="0.65" stroke-width="0.9"' if (day.get("date") in streak_dates) else ""
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=warm_stroke))
+            elif is_glass:
+                if level == 4:
+                    parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra='stroke="rgba(255,255,255,0.5)" stroke-width="0.9"'))
+                    parts.append(
+                        f'<rect x="{x + 1.5:.1f}" y="{y + 1.2:.1f}" width="{max(2.0, cell_size - 3.0):.1f}" height="2" '
+                        f'rx="1" fill="#ffffff" fill-opacity="0.45"/>'
+                    )
+                else:
+                    parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra='stroke="rgba(255,255,255,0.08)" stroke-width="0.5"'))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -1756,6 +1995,26 @@ def render_calendar_svg(
             ))
         elif is_aurora:
             parts.extend(_render_aurora_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_sunset:
+            parts.extend(_render_sunset_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_glass:
+            parts.extend(_render_glass_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
