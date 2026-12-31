@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GitchLogo } from "@/components/gitch-logo";
 import {
   fetchDesignById,
   publicSvgUrl,
@@ -84,12 +85,7 @@ export default function SharedDesignPage() {
               className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary transition-colors"
             >
               <ArrowLeft className="h-4 w-4 text-muted-foreground" />
-              <span className="grid h-4 w-4 grid-cols-2 gap-0.5">
-                <span className="rounded-[2px] bg-primary/40" />
-                <span className="rounded-[2px] bg-primary/70" />
-                <span className="rounded-[2px] bg-primary/90" />
-                <span className="rounded-[2px] bg-primary" />
-              </span>
+              <GitchLogo size={22} />
               gitch
             </Link>
             <span className="text-border">/</span>

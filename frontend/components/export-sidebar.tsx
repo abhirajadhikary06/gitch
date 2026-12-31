@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  buildSvgQueryParams,
   createDesign,
   deleteDesign,
   exportSvgToPng,
@@ -43,6 +44,7 @@ interface ExportSidebarProps {
   svg: string | null;
   username?: string;
   config: DesignConfig;
+  years?: number;
   markdown: string;
   embedUrl: string;
   onLoadDesign: (design: SavedDesign) => void;
@@ -91,6 +93,7 @@ export function ExportSidebar({
   svg,
   username,
   config,
+  years = 1,
   markdown,
   embedUrl,
   onLoadDesign,
@@ -276,11 +279,12 @@ export function ExportSidebar({
     }
   }
 
+  const extraParams = buildSvgQueryParams(config, years);
   const darkUrl = username
-    ? publicSvgUrl(username, config.theme_id, config.visualization_type)
+    ? publicSvgUrl(username, config.theme_id, config.visualization_type, extraParams)
     : "";
   const lightUrl = username
-    ? publicSvgUrl(username, lightTheme, config.visualization_type)
+    ? publicSvgUrl(username, lightTheme, config.visualization_type, extraParams)
     : "";
   const pictureSnippet = username
     ? `<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="${darkUrl}">\n  <source media="(prefers-color-scheme: light)" srcset="${lightUrl}">\n  <img alt="${username}'s GitHub contributions" src="${darkUrl}">\n</picture>`

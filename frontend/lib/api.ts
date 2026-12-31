@@ -150,6 +150,33 @@ export function publicSvgUrl(
   return `${API_URL}/heatmap/${encodeURIComponent(username)}.svg?${q}`;
 }
 
+export function buildSvgQueryParams(
+  config: DesignConfig,
+  years = 1
+): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (years > 1) p.years = String(years);
+  if (config.cell_size !== 12) p.cell_size = String(config.cell_size);
+  if (config.cell_gap !== 3) p.cell_gap = String(config.cell_gap);
+  if (config.cell_radius !== 2) p.cell_radius = String(config.cell_radius);
+  if (!config.show_month_labels) p.show_month_labels = "0";
+  if (!config.show_weekday_labels) p.show_weekday_labels = "0";
+  if (!config.show_legend) p.show_legend = "0";
+  if (!config.show_total) p.show_total = "0";
+  if (config.show_year) p.show_year = "1";
+  if (!config.show_hud) p.show_hud = "0";
+  if (config.show_header) p.show_header = "1";
+  if (config.show_header && config.tagline?.trim()) p.tagline = config.tagline.trim();
+  if (config.animate) p.animate = "1";
+  if (config.primary) p.primary = config.primary;
+  if (config.secondary) p.secondary = config.secondary;
+  if (config.bg) p.bg = config.bg;
+  if (config.show_glow !== undefined) p.show_glow = config.show_glow ? "1" : "0";
+  if (config.glow_color) p.glow_color = config.glow_color;
+  if (config.glow_blur !== undefined) p.glow_blur = String(config.glow_blur);
+  return p;
+}
+
 export function publicBadgeUrl(
   username: string,
   kind: "rank" | "streak" | "peak" | "weekend" | "consistency" | "total" = "rank",

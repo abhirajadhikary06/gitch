@@ -41,6 +41,10 @@ def _parse_options(args) -> dict:
         "show_legend": b("show_legend", True),
         "show_total": b("show_total", True),
         "show_year": b("show_year", False),
+        "show_hud": b("show_hud", True),
+        "show_header": b("show_header", False),
+        "tagline": args.get("tagline") or "",
+        "animate": b("animate", False),
         "orientation": args.get("orientation", "horizontal"),
         "username": args.get("username"),
         "title": args.get("title"),
@@ -49,13 +53,13 @@ def _parse_options(args) -> dict:
 
 def _parse_overrides(args) -> dict:
     overrides = {}
-    for key in ("bg", "empty", "text", "text_muted", "border", "accent", "primary", "secondary", "font_family"):
+    for key in ("bg", "empty", "text", "text_muted", "border", "accent", "primary", "secondary", "font_family", "glow_color"):
         if args.get(key):
             overrides[key] = args.get(key)
     if args.get("levels"):
         # comma-separated
         overrides["levels"] = [c.strip() for c in args.get("levels").split(",") if c.strip()]
-    for key in ("cell_radius", "cell_gap", "font_size"):
+    for key in ("cell_radius", "cell_gap", "font_size", "glow_blur"):
         if args.get(key) is not None:
             try:
                 overrides[key] = float(args.get(key))

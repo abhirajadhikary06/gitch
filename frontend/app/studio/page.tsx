@@ -22,12 +22,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StudioSidebar } from "@/components/studio-sidebar";
 import { ExportSidebar } from "@/components/export-sidebar";
+import { GitchLogo } from "@/components/gitch-logo";
 import { useStudioStore } from "@/lib/store";
 import {
+  buildSvgQueryParams,
   fetchContributions,
   fetchThemes,
   generateSvg,
-  getMarkdownSnippet,
   publicSvgUrl,
   type SavedDesign,
   type ThemeMeta,
@@ -196,9 +197,28 @@ export default function StudioPage() {
     }
   }
 
+  const extraParams = buildSvgQueryParams(config, years);
   const embedUrl = contributions?.username
-    ? publicSvgUrl(contributions.username, config.theme_id, config.visualization_type)
+    ? publicSvgUrl(
+        contributions.username,
+        config.theme_id,
+        config.visualization_type,
+        extraParams
+      )
     : "";
+
+  // Keep markdown snippet 100% synced with all active Studio options
+  useEffect(() => {
+    if (!contributions?.username || !embedUrl) {
+      setMarkdown("");
+      return;
+    }
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+    setMarkdown(
+      `[![${contributions.username}'s GitHub contributions](${embedUrl})](${origin})`
+    );
+  }, [contributions?.username, embedUrl]);
 
   const activeTheme = themes.find((t) => t.id === config.theme_id);
 
@@ -215,12 +235,7 @@ export default function StudioPage() {
             >
               <ArrowLeft className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
               <span className="hidden sm:inline-flex items-center gap-1.5">
-                <span className="grid h-4 w-4 grid-cols-2 gap-0.5">
-                  <span className="rounded-[2px] bg-primary/40" />
-                  <span className="rounded-[2px] bg-primary/70" />
-                  <span className="rounded-[2px] bg-primary/90" />
-                  <span className="rounded-[2px] bg-primary" />
-                </span>
+                <GitchLogo size={22} />
                 gitch
               </span>
             </Link>
@@ -504,6 +519,7 @@ export default function StudioPage() {
           svg={svg}
           username={contributions?.username}
           config={config}
+          years={years}
           markdown={markdown}
           embedUrl={embedUrl}
           onLoadDesign={handleLoadDesign}

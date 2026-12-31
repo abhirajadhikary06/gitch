@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="gitch logo">
+  <defs>
+    <linearGradient id="gitchGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="45%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <filter id="gitchGoo" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.6" result="blur"/>
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="#06120b"/>
+  <rect x="1.5" y="1.5" width="97" height="97" rx="20.5" fill="none" stroke="#22c55e" stroke-opacity="0.32" stroke-width="3"/>
+  <g filter="url(#gitchGoo)" fill="url(#gitchGrad)">
+    <rect x="39" y="11" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="50" y="11" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="11" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="28" y="22" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="22" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="28" y="33" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="33" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="39" y="44" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="50" y="44" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="44" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="72" y="44" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="55" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="28" y="55" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="17" y="66" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="28" y="66" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="50" y="66" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="66" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="28" y="77" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="39" y="77" width="11.6" height="11.6" rx="3.4"/>
+    <rect x="61" y="77" width="11.6" height="11.6" rx="3.4"/>
+    <circle cx="39" cy="22" r="3.2"/>
+    <circle cx="39" cy="44" r="3.2"/>
+    <circle cx="28" cy="66" r="3.2"/>
+    <circle cx="39" cy="77" r="3.2"/>
+    <circle cx="50" cy="77" r="3.2"/>
+    <circle cx="61" cy="66" r="3.2"/>
+    <circle cx="72" cy="49.5" r="3.2"/>
+  </g>
+</svg>

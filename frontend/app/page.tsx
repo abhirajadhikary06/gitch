@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GitchLogo } from "@/components/gitch-logo";
 import {
   ArrowRight,
   Calendar,
@@ -53,12 +54,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-50 shrink-0 bg-[#030705]/75 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg border border-emerald-400/30 bg-emerald-950/70 p-1.5 shadow-sm shadow-emerald-500/20">
-              <span className="rounded-[2px] bg-emerald-700" />
-              <span className="rounded-[2px] bg-emerald-500" />
-              <span className="rounded-[2px] bg-emerald-400" />
-              <span className="rounded-[2px] bg-emerald-200" />
-            </span>
+            <GitchLogo size={32} className="shadow-sm shadow-emerald-500/20" />
             <span className="text-base font-bold tracking-tight">gitch</span>
           </Link>
 
