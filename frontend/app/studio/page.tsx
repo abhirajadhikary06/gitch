@@ -7,8 +7,12 @@ import {
   ArrowLeft,
   ArrowRight,
   AtSign,
+  Award,
+  Code2,
+  Copy,
   Gamepad2,
   Grid,
+  LayoutGrid,
   Loader2,
   LogIn,
   LogOut,
@@ -38,6 +42,8 @@ import {
   generateSvg,
   githubLoginUrl,
   logoutAuth,
+  publicBadgeUrl,
+  publicLanguagesCardUrl,
   publicSvgUrl,
   type AuthStatus,
   type SavedDesign,
@@ -72,6 +78,7 @@ export default function StudioPage() {
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [canvasTab, setCanvasTab] = useState<"heatmap" | "badges" | "languages">("heatmap");
   const [auth, setAuth] = useState<AuthStatus | null>(null);
 
   useEffect(() => {
@@ -449,20 +456,30 @@ export default function StudioPage() {
               </div>
             </div>
 
-            {/* Active selection pills */}
-            <div className="hidden xl:flex items-center gap-1.5">
-              {activeTheme && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-secondary/35 px-2.5 py-0.5 text-[11px] text-muted-foreground">
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: activeTheme.preview_colors.accent }}
-                  />
-                  {activeTheme.name}
-                </span>
-              )}
-              <span className="rounded-full border border-border/50 bg-secondary/35 px-2.5 py-0.5 text-[11px] capitalize text-muted-foreground">
-                {config.visualization_type}
-              </span>
+            {/* Center canvas tab switcher */}
+            <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+              {(
+                [
+                  ["heatmap", LayoutGrid, "Heatmap"],
+                  ["badges", Award, "Badges"],
+                  ["languages", Code2, "Languages"],
+                ] as const
+              ).map(([tab, Icon, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setCanvasTab(tab)}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
+                    canvasTab === tab
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden sm:inline">{label}</span>
+                </button>
+              ))}
             </div>
 
             {/* Zoom controls + Play button + mobile export toggle */}
@@ -600,7 +617,7 @@ export default function StudioPage() {
               </div>
             )}
 
-            {svg && !loading && (
+            {svg && !loading && canvasTab === "heatmap" && (
               <div
                 style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
                 className={cn(
@@ -611,6 +628,81 @@ export default function StudioPage() {
                 )}
                 dangerouslySetInnerHTML={{ __html: svg }}
               />
+            )}
+
+            {contributions?.username && !loading && canvasTab === "badges" && (
+              <div className="relative z-10 w-full max-w-2xl rounded-2xl border border-border/60 bg-card/60 p-6 backdrop-blur-md shadow-xl space-y-4">
+                <div className="text-center">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    Achievement Badges for @{contributions.username}
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Click any badge to copy its Markdown README snippet
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {(
+                    [
+                      ["rank", "Rank"],
+                      ["streak", "Streak"],
+                      ["peak", "Peak Day"],
+                      ["weekend", "Weekend"],
+                      ["consistency", "Active"],
+                      ["total", "Commits"],
+                    ] as const
+                  ).map(([kind, label]) => {
+                    const badgeUrl = publicBadgeUrl(
+                      contributions.username,
+                      kind,
+                      config.theme_id
+                    );
+                    return (
+                      <button
+                        key={kind}
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(`![${label}](${badgeUrl})`);
+                          toast.success(`${label} badge Markdown copied`);
+                        }}
+                        title={`Copy ${label} badge Markdown`}
+                        className="group relative rounded-lg p-1 hover:ring-2 hover:ring-primary/50 transition-all"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={badgeUrl} alt={`${label} badge`} className="h-7 rounded-lg" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {contributions?.username && !loading && canvasTab === "languages" && (
+              <div className="relative z-10 flex flex-col items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={publicLanguagesCardUrl(contributions.username, config.theme_id)}
+                  alt={`${contributions.username}'s top languages and repositories`}
+                  className="max-w-full rounded-2xl shadow-2xl ring-1 ring-white/10"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-lg gap-1.5"
+                  onClick={() => {
+                    const url = publicLanguagesCardUrl(
+                      contributions.username,
+                      config.theme_id
+                    );
+                    navigator.clipboard.writeText(
+                      `![${contributions.username}'s Top Languages](${url})`
+                    );
+                    toast.success("Languages card Markdown copied");
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Markdown
+                </Button>
+              </div>
             )}
           </div>
         </main>
