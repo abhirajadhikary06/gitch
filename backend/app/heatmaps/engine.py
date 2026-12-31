@@ -1573,6 +1573,125 @@ def _render_pastel_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Winter — icy snowfall tracker, snowflake crystals & Flurry->Blizzard HUD
+# ---------------------------------------------------------------------------
+
+def _winter_rank(total: int) -> tuple[str, int | None]:
+    if total >= 3000:
+        return "Blizzard", None
+    if total >= 1000:
+        return "Frost", 3000
+    return "Flurry", 1000
+
+
+def _render_winter_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    radius: float = 4.0,
+    is_streak_day: bool = False,
+) -> list[str]:
+    """Render an icy winter tile with snowflake crystals on level-4 days."""
+    parts: list[str] = []
+    lvl = max(0, min(4, level))
+    fill = palette[lvl]
+    cx = x + size / 2.0
+    cy = y + size / 2.0
+    extra = 'stroke="#e0f2fe" stroke-opacity="0.72" stroke-width="0.9"' if is_streak_day else ""
+    parts.append(rect(x, y, size, size, fill, radius, extra=extra))
+
+    if lvl == 3:
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{max(0.9, size * 0.11):.1f}" '
+            f'fill="#f0f9ff" fill-opacity="0.7"/>'
+        )
+    elif lvl == 4:
+        # Delicate 6-axis crystal snowflake inside peak white tile
+        r = size * 0.30
+        d = r * 0.72
+        parts.append(
+            f'<g stroke="#3878a8" stroke-width="0.9" stroke-linecap="round">'
+            f'<line x1="{cx:.1f}" y1="{cy - r:.1f}" x2="{cx:.1f}" y2="{cy + r:.1f}"/>'
+            f'<line x1="{cx - r:.1f}" y1="{cy:.1f}" x2="{cx + r:.1f}" y2="{cy:.1f}"/>'
+            f'<line x1="{cx - d:.1f}" y1="{cy - d:.1f}" x2="{cx + d:.1f}" y2="{cy + d:.1f}"/>'
+            f'<line x1="{cx + d:.1f}" y1="{cy - d:.1f}" x2="{cx - d:.1f}" y2="{cy + d:.1f}"/>'
+            f'</g>'
+        )
+    return parts
+
+
+def _render_winter_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a Winter snowfall HUD footer (Flurry -> Frost -> Blizzard)."""
+    ice = sanitize_color(theme.get("accent", "#7dd3fc"))
+    snow = "#f0f9ff"
+    muted = sanitize_color(theme.get("text_muted", "#64748b"))
+    rank, next_goal = _winter_rank(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="6" fill="#0f1b2b" stroke="#1e3a5f" stroke-width="1"/>'
+    ]
+
+    # Rank pill with mini crystal snowflake glyph
+    badge_w = max(76.0, 26.0 + len(rank) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="4" fill="{ice}" fill-opacity="0.18"/>'
+    )
+    scx, scy = x + 14.0, y + box_h / 2.0
+    parts.append(
+        f'<g stroke="{ice}" stroke-width="1.1" stroke-linecap="round">'
+        f'<line x1="{scx:.1f}" y1="{scy - 4.5:.1f}" x2="{scx:.1f}" y2="{scy + 4.5:.1f}"/>'
+        f'<line x1="{scx - 4.5:.1f}" y1="{scy:.1f}" x2="{scx + 4.5:.1f}" y2="{scy:.1f}"/>'
+        f'<line x1="{scx - 3.2:.1f}" y1="{scy - 3.2:.1f}" x2="{scx + 3.2:.1f}" y2="{scy + 3.2:.1f}"/>'
+        f'<line x1="{scx + 3.2:.1f}" y1="{scy - 3.2:.1f}" x2="{scx - 3.2:.1f}" y2="{scy + 3.2:.1f}"/>'
+        f'</g>'
+    )
+    parts.append(
+        f'<text x="{x + 24:.1f}" y="{text_y:.1f}" fill="{snow}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(rank)}</text>'
+    )
+
+    # Stats summary
+    sx = x + badge_w + 16
+    parts.append(
+        f'<text x="{sx:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["longest_streak"]}d freeze · {stats["consistency_pct"]}% chill</text>'
+    )
+
+    # Right-aligned icy consistency / chill meter
+    goal = next_goal or max(stats["total"], 3000)
+    progress = max(0.0, min(1.0, stats["consistency_pct"] / 100.0)) if next_goal is None else max(0.0, min(1.0, stats["total"] / goal))
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="#132032"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#winterIceGrad)"/>'
+    )
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1967,9 +2086,10 @@ def render_calendar_svg(
     is_hc = theme.get("id") == "high_contrast"
     is_custom = theme.get("id") == "custom_gradient"
     is_pastel = theme.get("id") == "pastel"
+    is_winter = theme.get("id") == "winter"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset or is_pastel) else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset or is_pastel or is_winter) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
@@ -1980,7 +2100,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom or is_pastel) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom or is_pastel or is_winter) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
     if is_sunset and weeks:
@@ -2121,6 +2241,20 @@ def render_calendar_svg(
             f'<stop offset="100%" stop-color="{esc(primary_col)}"/>'
             '</linearGradient>'
         )
+    elif is_winter:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="winterSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">'
+            '<stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.14"/>'
+            '<stop offset="55%" stop-color="#1e3a5f" stop-opacity="0.06"/>'
+            '<stop offset="100%" stop-color="#0b1420" stop-opacity="0.22"/>'
+            '</linearGradient>'
+            '<linearGradient id="winterIceGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            '<stop offset="0%" stop-color="#3878a8"/>'
+            '<stop offset="55%" stop-color="#7dd3fc"/>'
+            '<stop offset="100%" stop-color="#f0f9ff"/>'
+            '</linearGradient>'
+        )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
     if show_glow:
@@ -2162,6 +2296,22 @@ def render_calendar_svg(
             f'<rect x="0.75" y="0.75" width="{w - 1.5:.2f}" height="{h - 1.5:.2f}" rx="12" ry="12" '
             f'fill="url(#glassReflection)" stroke="url(#glassSheenBorder)" stroke-width="1.4" pointer-events="none"/>'
         )
+    elif is_winter:
+        parts.append(
+            f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
+            f'fill="url(#winterSkyGrad)" pointer-events="none"/>'
+        )
+        # Subtle falling snow dots across the backdrop
+        for idx, (fx, fy, fr) in enumerate([
+            (0.08, 0.14, 1.1), (0.19, 0.31, 0.8), (0.31, 0.11, 1.0),
+            (0.47, 0.22, 0.9), (0.62, 0.09, 1.2), (0.76, 0.28, 0.8),
+            (0.88, 0.16, 1.0), (0.94, 0.39, 0.7), (0.12, 0.62, 0.8),
+            (0.83, 0.68, 0.9),
+        ]):
+            parts.append(
+                f'<circle cx="{w * fx:.1f}" cy="{h * fy:.1f}" r="{fr}" '
+                f'fill="#f0f9ff" fill-opacity="{0.25 if idx % 2 == 0 else 0.15}"/>'
+            )
 
     # Weekday labels
     if show_weekday:
@@ -2308,6 +2458,12 @@ def render_calendar_svg(
                     radius=cell_radius,
                     is_streak_day=(day.get("date") in streak_dates),
                 ))
+            elif is_winter:
+                parts.extend(_render_winter_cell(
+                    x, y, cell_size, level, palette,
+                    radius=cell_radius,
+                    is_streak_day=(day.get("date") in streak_dates),
+                ))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -2354,6 +2510,8 @@ def render_calendar_svg(
                 parts.extend(_render_hc_cell(lx, footer_y - cell_size + 2, cell_size, i, palette))
             elif is_pastel:
                 parts.extend(_render_pastel_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
+            elif is_winter:
+                parts.extend(_render_winter_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
             else:
                 parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
@@ -2492,6 +2650,16 @@ def render_calendar_svg(
             ))
         elif is_pastel:
             parts.extend(_render_pastel_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_winter:
+            parts.extend(_render_winter_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
