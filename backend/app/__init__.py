@@ -37,6 +37,7 @@ def create_app(config_override: dict | None = None) -> Flask:
     setup_logging(settings.log_level)
 
     # Blueprints
+    from app.auth.routes import bp as auth_bp
     from app.contributions.routes import bp as contributions_bp
     from app.heatmaps.routes import bp as heatmaps_bp
     from app.themes.routes import bp as themes_bp
@@ -44,6 +45,7 @@ def create_app(config_override: dict | None = None) -> Flask:
     from app.exports.routes import bp as exports_bp
     from app.github.routes import bp as github_bp
 
+    app.register_blueprint(auth_bp, url_prefix="/api/v1/auth")
     app.register_blueprint(contributions_bp, url_prefix="/api/v1/contributions")
     app.register_blueprint(heatmaps_bp, url_prefix="/api/v1/heatmaps")
     app.register_blueprint(themes_bp, url_prefix="/api/v1/themes")

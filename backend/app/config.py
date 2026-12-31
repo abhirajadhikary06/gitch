@@ -28,6 +28,9 @@ class Settings(BaseSettings):
 
     # GitHub
     github_token: Optional[str] = None
+    github_client_id: Optional[str] = None
+    github_client_secret: Optional[str] = None
+    github_oauth_redirect_uri: Optional[str] = None
     github_api_base: str = "https://api.github.com"
     github_graphql_url: str = "https://api.github.com/graphql"
 

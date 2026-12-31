@@ -1,6 +1,7 @@
 """Heatmap generation and public SVG embedding routes."""
 from __future__ import annotations
 
+import hashlib
 import io
 from flask import Blueprint, request, jsonify, Response, make_response
 from app.extensions import rate_limit
@@ -148,6 +149,27 @@ def preview(username: str):
 # Public embedding endpoints — cacheable, no auth
 # ---------------------------------------------------------------------------
 
+def _svg_response(svg: str, cache_control: str = "public, max-age=3600, s-maxage=3600"):
+    """Return an SVG response with strong ETag and 304 Not Modified handling."""
+    etag = f'"{hashlib.sha256(svg.encode("utf-8")).hexdigest()[:32]}"'
+    if_none_match = request.headers.get("If-None-Match", "")
+    if if_none_match:
+        candidates = [c.strip() for c in if_none_match.split(",")]
+        if etag in candidates or "*" in candidates or etag.strip('"') in [c.strip('W/"') for c in candidates]:
+            resp = make_response("", 304)
+            resp.headers["ETag"] = etag
+            resp.headers["Cache-Control"] = cache_control
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            return resp
+
+    resp = make_response(svg, 200)
+    resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+    resp.headers["ETag"] = etag
+    resp.headers["Cache-Control"] = cache_control
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    return resp
+
+
 @public_bp.get("/<username>.svg")
 @rate_limit("120 per minute")
 def public_svg(username: str):
@@ -170,11 +192,7 @@ def public_svg(username: str):
             options=options,
             theme_overrides=overrides,
         )
-        resp = make_response(svg)
-        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
-        resp.headers["Cache-Control"] = "public, max-age=3600, s-maxage=3600"
-        resp.headers["Access-Control-Allow-Origin"] = "*"
-        return resp
+        return _svg_response(svg, "public, max-age=3600, s-maxage=3600")
     except GitHubAPIError as e:
         # Return a minimal error SVG so README doesn't break
         err_svg = (
@@ -253,11 +271,7 @@ def public_badge_svg(username: str):
             theme_id=theme_id,
             theme_overrides=overrides,
         )
-        resp = make_response(svg)
-        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
-        resp.headers["Cache-Control"] = "public, max-age=3600"
-        resp.headers["Access-Control-Allow-Origin"] = "*"
-        return resp
+        return _svg_response(svg, "public, max-age=3600")
     except Exception as e:
         err_svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="28">'
@@ -293,11 +307,7 @@ def public_languages_card(username: str):
             theme_id=theme_id,
             theme_overrides=overrides,
         )
-        resp = make_response(svg)
-        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
-        resp.headers["Cache-Control"] = "public, max-age=3600"
-        resp.headers["Access-Control-Allow-Origin"] = "*"
-        return resp
+        return _svg_response(svg, "public, max-age=3600")
     except Exception:
         err_svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="40">'
