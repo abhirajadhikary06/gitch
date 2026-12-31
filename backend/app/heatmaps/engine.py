@@ -1453,6 +1453,126 @@ def _render_custom_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Pastel — cozy habit journal stamps, washi-tape borders & milestone HUD
+# ---------------------------------------------------------------------------
+
+def _render_pastel_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    radius: float = 6.0,
+    is_streak_day: bool = False,
+) -> list[str]:
+    """Render a soft journal cell with dot/sparkle stamps and washi-tape border."""
+    parts: list[str] = []
+    lvl = max(0, min(4, level))
+    fill = palette[lvl]
+    cx = x + size / 2.0
+    cy = y + size / 2.0
+    # Soft dashed washi-tape style border on longest-streak days
+    border = (
+        'stroke="#c99aa8" stroke-width="1.1" stroke-dasharray="2.2,1.4"'
+        if is_streak_day
+        else 'stroke="#e8d5c4" stroke-width="0.4"'
+    )
+    parts.append(rect(x, y, size, size, fill, radius, extra=border))
+
+    if lvl == 2:
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{max(1.1, size * 0.14):.1f}" '
+            f'fill="#fef7f0" fill-opacity="0.75"/>'
+        )
+    elif lvl == 3:
+        # Four-point sparkle stamp
+        r = size * 0.25
+        ri = size * 0.08
+        parts.append(
+            f'<path d="M {cx:.1f} {cy - r:.1f} L {cx + ri:.1f} {cy - ri:.1f} '
+            f'L {cx + r:.1f} {cy:.1f} L {cx + ri:.1f} {cy + ri:.1f} '
+            f'L {cx:.1f} {cy + r:.1f} L {cx - ri:.1f} {cy + ri:.1f} '
+            f'L {cx - r:.1f} {cy:.1f} L {cx - ri:.1f} {cy - ri:.1f} Z" '
+            f'fill="#fef7f0" fill-opacity="0.88"/>'
+        )
+    elif lvl == 4:
+        # Bigger sparkle + tiny accent dot stamp
+        r = size * 0.30
+        ri = size * 0.09
+        parts.append(
+            f'<path d="M {cx:.1f} {cy - r:.1f} L {cx + ri:.1f} {cy - ri:.1f} '
+            f'L {cx + r:.1f} {cy:.1f} L {cx + ri:.1f} {cy + ri:.1f} '
+            f'L {cx:.1f} {cy + r:.1f} L {cx - ri:.1f} {cy + ri:.1f} '
+            f'L {cx - r:.1f} {cy:.1f} L {cx - ri:.1f} {cy - ri:.1f} Z" '
+            f'fill="#fffaf5"/>'
+        )
+        parts.append(
+            f'<circle cx="{x + size * 0.76:.1f}" cy="{y + size * 0.26:.1f}" r="0.9" fill="#fef7f0"/>'
+        )
+    return parts
+
+
+def _render_pastel_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render cozy milestone badges in the footer (Cozy Streak, Consistent Week)."""
+    text_color = sanitize_color(theme.get("text", "#5c4a3d"))
+    muted = sanitize_color(theme.get("text_muted", "#a89080"))
+    fs = max(9.0, min(font_size, 10.0))
+    box_h = 24.0
+    cy = y + 3.0
+    pill_h = 18.0
+    text_y = y + 15.5
+    parts: list[str] = [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="8" fill="#f7ede3" stroke="#e8d5c4" stroke-width="1"/>'
+    ]
+
+    badges: list[tuple[str, str, str]] = []
+    if stats["longest_streak"] >= 7:
+        badges.append(("Cozy Streak", "#f3dce2", "#9e6b78"))
+    else:
+        badges.append(("First Pages", "#efe4d8", "#8f7560"))
+
+    if stats["consistency_pct"] >= 50:
+        badges.append(("Consistent Week", "#dcebe6", "#4f7c6f"))
+    else:
+        badges.append(("Gentle Pace", "#e7e4f0", "#6f698a"))
+
+    if stats.get("peak_day") and stats["peak_day"]["count"] >= 10:
+        badges.append(("Star Day", "#f8ebd2", "#9a7b45"))
+
+    bx = x + 6.0
+    for label, bg_fill, fg_fill in badges:
+        bw = max(72.0, 22.0 + len(label) * (fs * 0.54))
+        parts.append(
+            f'<rect x="{bx:.1f}" y="{cy:.1f}" width="{bw:.1f}" height="{pill_h:.1f}" '
+            f'rx="9" fill="{bg_fill}" stroke="#e8d5c4" stroke-width="0.7"/>'
+        )
+        parts.append(f'<circle cx="{bx + 9:.1f}" cy="{cy + pill_h / 2:.1f}" r="2.6" fill="{fg_fill}"/>')
+        parts.append(
+            f'<text x="{bx + 16:.1f}" y="{text_y - 0.3:.1f}" fill="{text_color}" '
+            f'font-size="{fs - 0.8:.1f}" font-family="{esc(font)}" font-weight="600">'
+            f'{esc(label)}</text>'
+        )
+        bx += bw + 6.0
+
+    # Right-aligned gentle progress readout
+    parts.append(
+        f'<text x="{x + width - 10:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.8:.1f}" font-family="{esc(font)}" text-anchor="end">'
+        f'{stats["longest_streak"]}d best · {stats["consistency_pct"]}% logged</text>'
+    )
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1846,9 +1966,10 @@ def render_calendar_svg(
     is_material = theme.get("id") == "material"
     is_hc = theme.get("id") == "high_contrast"
     is_custom = theme.get("id") == "custom_gradient"
+    is_pastel = theme.get("id") == "pastel"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset) else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset or is_pastel) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
@@ -1859,7 +1980,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom or is_pastel) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
     if is_sunset and weeks:
@@ -2181,6 +2302,12 @@ def render_calendar_svg(
                     )
             elif is_hc:
                 parts.extend(_render_hc_cell(x, y, cell_size, level, palette))
+            elif is_pastel:
+                parts.extend(_render_pastel_cell(
+                    x, y, cell_size, level, palette,
+                    radius=cell_radius,
+                    is_streak_day=(day.get("date") in streak_dates),
+                ))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -2225,6 +2352,8 @@ def render_calendar_svg(
                 parts.extend(_render_forest_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
             elif is_hc:
                 parts.extend(_render_hc_cell(lx, footer_y - cell_size + 2, cell_size, i, palette))
+            elif is_pastel:
+                parts.extend(_render_pastel_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
             else:
                 parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
@@ -2353,6 +2482,16 @@ def render_calendar_svg(
             ))
         elif is_custom:
             parts.extend(_render_custom_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_pastel:
+            parts.extend(_render_pastel_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
