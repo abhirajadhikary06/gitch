@@ -502,6 +502,15 @@ export function ExportSidebar({
                           {d.theme_id} · {d.visualization_type}
                         </div>
                       </button>
+                      <a
+                        href={`/design/${d.public_id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open shareable page"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/15 hover:text-primary transition-colors"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                       <button
                         type="button"
                         onClick={() => handleDelete(d)}

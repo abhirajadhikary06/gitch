@@ -189,6 +189,13 @@ export async function fetchDesigns(username?: string): Promise<SavedDesign[]> {
   return data.designs;
 }
 
+export async function fetchDesignById(publicId: string): Promise<SavedDesign> {
+  const data = await request<{ design: SavedDesign }>(
+    `/api/v1/designs/${encodeURIComponent(publicId)}`
+  );
+  return data.design;
+}
+
 const DESIGN_TOKENS_KEY = "gitch:design_tokens";
 
 function readDesignTokens(): Record<string, string> {
