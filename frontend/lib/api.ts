@@ -114,6 +114,29 @@ export async function getMarkdownSnippet(
   return request(`/api/v1/exports/markdown?${q}`);
 }
 
+export async function exportSvgToPng(
+  svg: string,
+  scale = 2,
+  filename = "gitch-heatmap"
+): Promise<Blob> {
+  const res = await fetch(`${API_URL}/api/v1/exports/png`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ svg, scale, filename }),
+  });
+  if (!res.ok) {
+    let msg = `PNG export failed: ${res.status}`;
+    try {
+      const data = await res.json();
+      if (data?.error) msg = data.error;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(msg);
+  }
+  return res.blob();
+}
+
 export function publicSvgUrl(
   username: string,
   theme = "classic",

@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  ImageDown,
   Info,
   Link2,
   Loader2,
@@ -24,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import {
   createDesign,
   deleteDesign,
+  exportSvgToPng,
   fetchDesigns,
   updateDesign,
   type DesignConfig,
@@ -92,6 +94,7 @@ export function ExportSidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     actions: true,
     designs: true,
@@ -198,16 +201,72 @@ export function ExportSidebar({
     setOpenSections((prev) => ({ ...prev, [key]: true }));
   }
 
-  function handleDownloadSvg() {
-    if (!svg) return;
-    const blob = new Blob([svg], { type: "image/svg+xml" });
+  function triggerDownload(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${username || "gitch"}-heatmap.svg`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function handleDownloadSvg() {
+    if (!svg) return;
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    triggerDownload(blob, `${username || "gitch"}-heatmap.svg`);
     toast.success("SVG downloaded");
+  }
+
+  async function rasterizeSvgClient(svgMarkup: string, scale = 2): Promise<Blob> {
+    const svgBlob = new Blob([svgMarkup], {
+      type: "image/svg+xml;charset=utf-8",
+    });
+    const url = URL.createObjectURL(svgBlob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Could not rasterize SVG"));
+        el.src = url;
+      });
+      const width = img.naturalWidth || 800;
+      const height = img.naturalHeight || 220;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas context unavailable");
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/png")
+      );
+      if (!blob) throw new Error("Failed to encode PNG");
+      return blob;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function handleDownloadPng() {
+    if (!svg) return;
+    setExportingPng(true);
+    const baseName = `${username || "gitch"}-heatmap`;
+    try {
+      let blob: Blob;
+      try {
+        blob = await exportSvgToPng(svg, 2, baseName);
+      } catch {
+        // Fallback to browser 2x canvas rasterization if cairosvg native libs aren't installed
+        blob = await rasterizeSvgClient(svg, 2);
+      }
+      triggerDownload(blob, `${baseName}.png`);
+      toast.success("PNG (2x) downloaded");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to export PNG");
+    } finally {
+      setExportingPng(false);
+    }
   }
 
   function handleCopyMarkdown() {
@@ -306,6 +365,25 @@ export function ExportSidebar({
               </span>
               <span className="rounded bg-black/20 px-1.5 py-0.5 font-mono text-[10px] uppercase">
                 .svg
+              </span>
+            </Button>
+
+            <Button
+              variant="outline"
+              className="w-full justify-between rounded-lg border-border/60 bg-secondary/30 hover:bg-accent/70"
+              disabled={!svg || exportingPng}
+              onClick={handleDownloadPng}
+            >
+              <span className="flex items-center gap-2">
+                {exportingPng ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ImageDown className="h-4 w-4" />
+                )}
+                Download PNG (2x)
+              </span>
+              <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
+                .png
               </span>
             </Button>
 
