@@ -18,7 +18,7 @@ class RedisCache:
         url: Optional[str] = None,
         enabled: Optional[bool] = None,
         default_ttl: Optional[int] = None,
-        socket_timeout: float = 1.0,
+        socket_timeout: float = 3.0,
     ) -> None:
         settings = get_settings()
         self.url = url if url is not None else settings.redis_url
