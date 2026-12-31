@@ -375,6 +375,153 @@ def _render_terminal_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Cyberpunk — netrunner HUD, glitch brackets & SYS_LOAD meter helpers
+# ---------------------------------------------------------------------------
+
+def _longest_streak_dates(days: list[dict[str, Any]]) -> set[str]:
+    """Return ISO date strings belonging to the longest consecutive streak."""
+    active_dates: list[date] = []
+    seen: set[date] = set()
+    for d in days:
+        if d.get("count", 0) > 0:
+            try:
+                dt = date.fromisoformat(d["date"])
+            except Exception:
+                continue
+            if dt not in seen:
+                seen.add(dt)
+                active_dates.append(dt)
+    active_dates.sort()
+    best: list[date] = []
+    cur: list[date] = []
+    for dt in active_dates:
+        if cur and (dt - cur[-1]).days == 1:
+            cur.append(dt)
+        else:
+            cur = [dt]
+        if len(cur) > len(best):
+            best = list(cur)
+    return {dt.isoformat() for dt in best}
+
+
+def _cyber_rank(total: int) -> str:
+    if total >= 3500:
+        return "LEGEND"
+    if total >= 1000:
+        return "NETRUNNER"
+    return "FIXER"
+
+
+def _render_cyberpunk_brackets(
+    x: float, y: float, w: float, h: float, color_a: str = "#00f0ff", color_b: str = "#ff00aa"
+) -> list[str]:
+    """Draw angled neon corner brackets + subtle glitch line around peak streak week(s)."""
+    arm = 6.0
+    pad = 2.5
+    x0, y0 = x - pad, y - pad
+    x1, y1 = x + w + pad, y + h + pad
+    return [
+        # Top-left bracket
+        f'<polyline points="{x0:.1f},{y0 + arm:.1f} {x0:.1f},{y0:.1f} {x0 + arm:.1f},{y0:.1f}" '
+        f'fill="none" stroke="{color_a}" stroke-width="1.4"/>',
+        # Top-right bracket
+        f'<polyline points="{x1 - arm:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x1:.1f},{y0 + arm:.1f}" '
+        f'fill="none" stroke="{color_b}" stroke-width="1.4"/>',
+        # Bottom-left bracket
+        f'<polyline points="{x0:.1f},{y1 - arm:.1f} {x0:.1f},{y1:.1f} {x0 + arm:.1f},{y1:.1f}" '
+        f'fill="none" stroke="{color_b}" stroke-width="1.4"/>',
+        # Bottom-right bracket
+        f'<polyline points="{x1 - arm:.1f},{y1:.1f} {x1:.1f},{y1:.1f} {x1:.1f},{y1 - arm:.1f}" '
+        f'fill="none" stroke="{color_a}" stroke-width="1.4"/>',
+        # Subtle horizontal glitch offset ticks
+        f'<line x1="{x0 + 1:.1f}" y1="{y0 - 2:.1f}" x2="{x0 + min(w, 18):.1f}" y2="{y0 - 2:.1f}" '
+        f'stroke="{color_b}" stroke-opacity="0.7" stroke-width="1"/>',
+    ]
+
+
+def _render_cyberpunk_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a Cyberpunk netrunner HUD footer with rank & SYS_LOAD meter."""
+    accent = sanitize_color(theme.get("accent", "#ff00aa"))
+    cyan = "#00f0ff"
+    yellow = "#f0ff00"
+    muted = sanitize_color(theme.get("text_muted", "#7a5c9a"))
+    rank = _cyber_rank(stats["total"])
+    load_pct = float(stats["consistency_pct"])
+    fs = max(8.5, min(font_size, 9.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    chamfer = 6.0
+
+    pts = (
+        f"{x + chamfer:.1f},{y:.1f} {x + width:.1f},{y:.1f} "
+        f"{x + width:.1f},{y + box_h - chamfer:.1f} {x + width - chamfer:.1f},{y + box_h:.1f} "
+        f"{x:.1f},{y + box_h:.1f} {x:.1f},{y + chamfer:.1f}"
+    )
+    parts: list[str] = [
+        f'<polygon points="{pts}" fill="#14042e" stroke="{accent}" stroke-width="1.2"/>',
+        f'<line x1="{x + chamfer:.1f}" y1="{y:.1f}" x2="{x + min(width * 0.35, 160):.1f}" y2="{y:.1f}" '
+        f'stroke="{cyan}" stroke-width="1.5"/>',
+    ]
+
+    # Rank label
+    parts.append(
+        f'<text x="{x + 12:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}">RANK:</text>'
+    )
+    parts.append(
+        f'<text x="{x + 50:.1f}" y="{text_y:.1f}" fill="{cyan}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="700" letter-spacing="0.8">'
+        f'{esc(rank)}</text>'
+    )
+
+    # Streak readout
+    streak_x = x + 50 + len(rank) * (fs * 0.85) + 18
+    parts.append(
+        f'<text x="{streak_x:.1f}" y="{text_y:.1f}" fill="{accent}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}">'
+        f'STRK {stats["current_streak"]}D // BEST {stats["longest_streak"]}D</text>'
+    )
+
+    # Right-aligned SYS_LOAD segmented neon meter
+    segments = 10
+    filled = max(0, min(segments, round(load_pct / 100.0 * segments)))
+    seg_w, seg_gap, seg_h = 6.0, 2.0, 9.0
+    meter_w = segments * seg_w + (segments - 1) * seg_gap
+    meter_x = x + width - meter_w - 12
+    meter_y = y + (box_h - seg_h) / 2
+    parts.append(
+        f'<text x="{meter_x - 8:.1f}" y="{text_y:.1f}" fill="{yellow}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" text-anchor="end">'
+        f'SYS_LOAD {load_pct:.0f}%</text>'
+    )
+    for s in range(segments):
+        sx = meter_x + s * (seg_w + seg_gap)
+        if s < filled:
+            seg_color = cyan if s < 4 else (accent if s < 8 else yellow)
+            parts.append(
+                f'<rect x="{sx:.1f}" y="{meter_y:.1f}" width="{seg_w:.1f}" height="{seg_h:.1f}" '
+                f'fill="{seg_color}" transform="skewX(-12)" '
+                f'transform-origin="{sx:.1f} {meter_y + seg_h / 2:.1f}"/>'
+            )
+        else:
+            parts.append(
+                f'<rect x="{sx:.1f}" y="{meter_y:.1f}" width="{seg_w:.1f}" height="{seg_h:.1f}" '
+                f'fill="#2a1040" transform="skewX(-12)" '
+                f'transform-origin="{sx:.1f} {meter_y + seg_h / 2:.1f}"/>'
+            )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -758,14 +905,16 @@ def render_calendar_svg(
     style = theme.get("style", "classic")
     is_rpg = theme.get("id") == "retro_pixel"
     is_terminal = theme.get("id") == "terminal_green"
+    is_cyber = theme.get("id") == "cyberpunk"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
+    streak_dates = _longest_streak_dates(days) if is_cyber else set()
 
     weeks = group_by_weeks(days)
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber) else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -796,6 +945,10 @@ def render_calendar_svg(
             '<pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">'
             '<rect width="4" height="2" fill="#000000" fill-opacity="0.22"/>'
             '</pattern>'
+        )
+    elif is_cyber:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&amp;display=swap\');</style>'
         )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
@@ -868,7 +1021,10 @@ def render_calendar_svg(
                     )
 
     # Cells
+    peak_streak_weeks: list[int] = []
     for wi, week in enumerate(weeks):
+        if is_cyber and any(d is not None and d.get("date") in streak_dates for d in week):
+            peak_streak_weeks.append(wi)
         for di, day in enumerate(week):
             if day is None:
                 continue
@@ -884,12 +1040,45 @@ def render_calendar_svg(
                 parts.extend(_render_rpg_tile(x, y, cell_size, level, palette, is_peak=is_peak))
             elif is_terminal:
                 parts.extend(_render_terminal_cell(x, y, cell_size, level, palette, font, show_glow=show_glow))
+            elif is_cyber:
+                in_streak = day.get("date") in streak_dates
+                if in_streak and level >= 3:
+                    # Subtle chromatic glitch offset stroke
+                    parts.append(
+                        f'<rect x="{x + 1.2:.1f}" y="{y - 0.8:.1f}" width="{cell_size:.1f}" height="{cell_size:.1f}" '
+                        f'rx="{cell_radius}" fill="none" stroke="#00f0ff" stroke-opacity="0.55" stroke-width="0.9"/>'
+                    )
+                if level == 4:
+                    parts.append(
+                        f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell_size:.1f}" height="{cell_size:.1f}" '
+                        f'fill="{esc(fill)}" rx="{cell_radius}" ry="{cell_radius}" {extra}>'
+                        f'<animate attributeName="opacity" values="1;0.6;1" dur="1.8s" repeatCount="indefinite"/>'
+                        f'</rect>'
+                    )
+                else:
+                    parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
             else:
                 if style == "pixel":
                     cell_radius = 0
                 parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
             # accessibility title
             # (skip nested <title> for performance; aria on root is enough)
+
+    # Cyberpunk angled corner brackets around contiguous peak streak week spans
+    if is_cyber and peak_streak_weeks:
+        spans: list[tuple[int, int]] = []
+        start = end = peak_streak_weeks[0]
+        for wi in peak_streak_weeks[1:]:
+            if wi == end + 1:
+                end = wi
+            else:
+                spans.append((start, end))
+                start = end = wi
+        spans.append((start, end))
+        for s_wi, e_wi in spans:
+            bx = layout["pad_left"] + s_wi * (cell_size + cell_gap)
+            bw = (e_wi - s_wi + 1) * cell_size + (e_wi - s_wi) * cell_gap
+            parts.extend(_render_cyberpunk_brackets(bx, layout["pad_top"], bw, layout["grid_h"]))
 
     # Legend + total
     footer_y = layout["pad_top"] + layout["grid_h"] + 18
@@ -937,6 +1126,16 @@ def render_calendar_svg(
                 font=font,
                 font_size=font_size,
                 animate_cursor=animate_cursor,
+            ))
+        elif is_cyber:
+            parts.extend(_render_cyberpunk_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
             ))
         else:
             parts.extend(_render_hud(
