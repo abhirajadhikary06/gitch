@@ -1341,6 +1341,118 @@ def _render_hc_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Custom Gradient — mastery tracker with primary-driven bar & I-V tier pips
+# ---------------------------------------------------------------------------
+
+_MASTERY_TIERS = [
+    (0,    "I",   250),
+    (250,  "II",  750),
+    (750,  "III", 1500),
+    (1500, "IV",  3000),
+    (3000, "V",   None),
+]
+
+
+def _custom_tier(total: int) -> tuple[int, str, int | None, int]:
+    """Return (tier_index 0..4, roman, next_goal, tier_floor)."""
+    chosen = _MASTERY_TIERS[0]
+    idx = 0
+    for i, entry in enumerate(_MASTERY_TIERS):
+        if total >= entry[0]:
+            chosen = entry
+            idx = i
+    return idx, chosen[1], chosen[2], chosen[0]
+
+
+def _render_custom_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a mastery tracker footer using the user's chosen primary color."""
+    primary = sanitize_color(theme.get("accent", "#39d353"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    tier_idx, roman, next_goal, tier_floor = _custom_tier(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="6" fill="{primary}" fill-opacity="0.06" stroke="{primary}" stroke-opacity="0.35" stroke-width="1"/>'
+    )
+
+    # Trophy icon + Mastery label
+    parts.append(_svg_icon("trophy", x + 8, y + (box_h - 11) / 2, 11, primary))
+    label = f"MASTERY {roman}"
+    parts.append(
+        f'<text x="{x + 24:.1f}" y="{text_y:.1f}" fill="{primary}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="700">'
+        f'{esc(label)}</text>'
+    )
+
+    # Tier pips I - V
+    pip_x = x + 24 + len(label) * (fs * 0.62) + 14
+    pip_w, pip_h, pip_gap = 18.0, 14.0, 4.0
+    pip_y = y + (box_h - pip_h) / 2
+    for i, (_, pip_roman, _) in enumerate(_MASTERY_TIERS):
+        px = pip_x + i * (pip_w + pip_gap)
+        earned = i <= tier_idx
+        if earned:
+            parts.append(
+                f'<rect x="{px:.1f}" y="{pip_y:.1f}" width="{pip_w:.1f}" height="{pip_h:.1f}" '
+                f'rx="3" fill="{primary}" fill-opacity="0.22" stroke="{primary}" stroke-width="0.9"/>'
+            )
+            pip_text_color = text_color
+        else:
+            parts.append(
+                f'<rect x="{px:.1f}" y="{pip_y:.1f}" width="{pip_w:.1f}" height="{pip_h:.1f}" '
+                f'rx="3" fill="none" stroke="{muted}" stroke-opacity="0.35" stroke-width="0.8"/>'
+            )
+            pip_text_color = muted
+        parts.append(
+            f'<text x="{px + pip_w / 2:.1f}" y="{pip_y + 10.5:.1f}" fill="{pip_text_color}" '
+            f'font-size="8" font-family="{esc(font)}" font-weight="600" text-anchor="middle">'
+            f'{pip_roman}</text>'
+        )
+
+    # Right-aligned Mastery progress bar driven by user's primary color
+    if next_goal is not None:
+        span = max(1, next_goal - tier_floor)
+        progress = max(0.0, min(1.0, (stats["total"] - tier_floor) / span))
+        status_label = f"{next_goal - stats['total']:,} to {_MASTERY_TIERS[tier_idx + 1][1]}"
+    else:
+        progress = 1.0
+        status_label = "MAXED"
+
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<text x="{bar_x - 8:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" text-anchor="end">'
+        f'{esc(status_label)}</text>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="{muted}" fill-opacity="0.22"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#customMasteryGrad)"/>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1733,6 +1845,7 @@ def render_calendar_svg(
     is_glass = theme.get("id") == "glassmorphism"
     is_material = theme.get("id") == "material"
     is_hc = theme.get("id") == "high_contrast"
+    is_custom = theme.get("id") == "custom_gradient"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
     streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset) else set()
@@ -1746,7 +1859,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc or is_custom) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
     if is_sunset and weeks:
@@ -1876,6 +1989,16 @@ def render_calendar_svg(
             '<filter id="matElev4" x="-40%" y="-40%" width="180%" height="200%">'
             '<feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#000000" flood-opacity="0.52"/>'
             '</filter>'
+        )
+    elif is_custom:
+        primary_col = sanitize_color(theme.get("accent", "#39d353"))
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="customMasteryGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            f'<stop offset="0%" stop-color="{esc(levels[0])}"/>'
+            f'<stop offset="55%" stop-color="{esc(levels[2] if len(levels) > 2 else primary_col)}"/>'
+            f'<stop offset="100%" stop-color="{esc(primary_col)}"/>'
+            '</linearGradient>'
         )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
@@ -2220,6 +2343,16 @@ def render_calendar_svg(
             ))
         elif is_hc:
             parts.extend(_render_hc_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_custom:
+            parts.extend(_render_custom_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
