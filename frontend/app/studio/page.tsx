@@ -3,9 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowLeft,
-  RefreshCw,
+  AtSign,
+  Grid,
   Loader2,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Sun,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -102,11 +109,14 @@ export default function StudioPage() {
       .catch(() => {});
   }, [contributions?.username, config.theme_id, config.visualization_type]);
 
-  async function handleFetch(refresh = false) {
-    const u = (inputUser || username).trim().replace(/^@/, "");
+  async function handleFetch(refresh = false, overrideUser?: string) {
+    const u = (overrideUser ?? (inputUser || username)).trim().replace(/^@/, "");
     if (!u) {
       toast.error("Enter a GitHub username");
       return;
+    }
+    if (overrideUser) {
+      setInputUser(u);
     }
     setLoading(true);
     setError(null);
@@ -128,123 +138,273 @@ export default function StudioPage() {
     ? publicSvgUrl(contributions.username, config.theme_id, config.visualization_type)
     : "";
 
+  const activeTheme = themes.find((t) => t.id === config.theme_id);
+
   return (
-    <div className="h-screen flex flex-col overflow-hidden">
-      {/* Top bar */}
-      <header className="border-b border-border/60 bg-card/40 backdrop-blur sticky top-0 z-40">
-        <div className="flex items-center justify-between px-4 h-12 gap-4">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-              <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">gitch</span>
+    <div className="h-screen flex flex-col overflow-hidden bg-background">
+      {/* Top navigation bar */}
+      <header className="relative z-40 shrink-0 border-b border-border/60 bg-card/50 backdrop-blur-md">
+        <div className="flex h-14 items-center justify-between gap-4 px-4">
+          {/* Brand & breadcrumb */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/"
+              className="group flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-foreground hover:bg-accent/60 transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+              <span className="hidden sm:inline-flex items-center gap-1.5">
+                <span className="grid h-4 w-4 grid-cols-2 gap-0.5">
+                  <span className="rounded-[2px] bg-primary/40" />
+                  <span className="rounded-[2px] bg-primary/70" />
+                  <span className="rounded-[2px] bg-primary/90" />
+                  <span className="rounded-[2px] bg-primary" />
+                </span>
+                gitch
+              </span>
             </Link>
-            <div className="h-4 w-px bg-border" />
-            <span className="text-sm font-medium">Studio</span>
+            <span className="text-border">/</span>
+            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary border border-primary/20">
+              Studio
+            </span>
           </div>
-          <div className="flex items-center gap-2 flex-1 max-w-md">
-            <Input
-              placeholder="GitHub username"
-              value={inputUser}
-              onChange={(e) => setInputUser(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleFetch()}
-              className="h-8 text-sm"
-            />
-            <Button size="sm" onClick={() => handleFetch()} disabled={loading}>
+
+          {/* Search input */}
+          <div className="flex flex-1 max-w-md items-center gap-2">
+            <div className="relative flex-1">
+              <AtSign className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="GitHub username"
+                value={inputUser}
+                onChange={(e) => setInputUser(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleFetch()}
+                className="h-9 rounded-lg border-border/60 bg-secondary/40 pl-8 pr-3 text-sm focus-visible:ring-primary/50"
+              />
+            </div>
+            <Button
+              size="sm"
+              className="h-9 rounded-lg px-4 shadow-sm"
+              onClick={() => handleFetch()}
+              disabled={loading}
+            >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Load"}
             </Button>
             {contributions && (
-              <Button size="sm" variant="ghost" onClick={() => handleFetch(true)} disabled={loading} title="Refresh">
-                <RefreshCw className="h-3.5 w-3.5" />
+              <Button
+                size="icon"
+                variant="outline"
+                className="h-9 w-9 shrink-0 rounded-lg border-border/60 bg-secondary/30 hover:bg-accent/70"
+                onClick={() => handleFetch(true)}
+                disabled={loading}
+                title="Refresh contributions"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
               </Button>
             )}
           </div>
-          <div className="text-xs text-muted-foreground hidden md:block">
-            {contributions && (
-              <span>
-                {contributions.total_contributions.toLocaleString()} contributions
-                {contributions.cached ? " · cached" : ""}
-              </span>
+
+          {/* Loaded profile status */}
+          <div className="hidden md:flex items-center justify-end min-w-[160px] shrink-0">
+            {contributions ? (
+              <div className="flex items-center gap-2 rounded-full border border-border/60 bg-secondary/40 px-3 py-1 text-xs">
+                <span className="h-2 w-2 rounded-full bg-primary" />
+                <span className="font-medium text-foreground">
+                  {contributions.total_contributions.toLocaleString()}
+                </span>
+                <span className="text-muted-foreground">contribs</span>
+                {contributions.cached && (
+                  <span className="rounded bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    cached
+                  </span>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-muted-foreground/70">No profile loaded</span>
             )}
           </div>
         </div>
       </header>
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Left sidebar */}
+        {/* Left panel — customize */}
         <StudioSidebar
           themes={themes}
           config={config}
           updateConfig={updateConfig}
         />
 
-        {/* Center preview */}
-        <main className="flex-1 flex flex-col min-w-0 studio-grid">
-          <div className="flex items-center justify-between px-4 py-2 border-b border-border/40 bg-background/50">
+        {/* Center canvas */}
+        <main className="flex-1 flex flex-col min-w-0 studio-grid relative">
+          {/* Canvas toolbar */}
+          <div className="flex items-center justify-between gap-3 border-b border-border/50 bg-background/60 backdrop-blur-sm px-4 py-2">
+            {/* Surface switcher */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Preview</span>
-              <div className="flex rounded-md border border-border overflow-hidden">
-                {(["dark", "light", "transparent"] as const).map((bg) => (
+              <span className="hidden sm:inline text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Canvas
+              </span>
+              <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+                {(
+                  [
+                    ["dark", Moon, "Dark"],
+                    ["light", Sun, "Light"],
+                    ["transparent", Grid, "Transparent"],
+                  ] as const
+                ).map(([bg, Icon, label]) => (
                   <button
                     key={bg}
+                    type="button"
                     onClick={() => setPreviewBg(bg)}
                     className={cn(
-                      "px-2.5 py-1 text-xs capitalize transition-colors",
-                      previewBg === bg ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
+                      "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
+                      previewBg === bg
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    {bg}
+                    <Icon className="h-3 w-3" />
+                    <span className="hidden sm:inline">{label}</span>
                   </button>
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-1">
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}>
+
+            {/* Active selection pills */}
+            <div className="hidden xl:flex items-center gap-1.5">
+              {activeTheme && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/50 bg-secondary/35 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: activeTheme.preview_colors.accent }}
+                  />
+                  {activeTheme.name}
+                </span>
+              )}
+              <span className="rounded-full border border-border/50 bg-secondary/35 px-2.5 py-0.5 text-[11px] capitalize text-muted-foreground">
+                {config.visualization_type}
+              </span>
+            </div>
+
+            {/* Zoom controls */}
+            <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 rounded-md"
+                onClick={() => setZoom(Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}
+                title="Zoom out"
+              >
                 <ZoomOut className="h-3.5 w-3.5" />
               </Button>
-              <span className="text-xs text-muted-foreground w-10 text-center">{Math.round(zoom * 100)}%</span>
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setZoom(Math.min(2, zoom + 0.1))}>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                title="Reset zoom"
+                className="w-12 text-center font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7 rounded-md"
+                onClick={() => setZoom(Math.min(2, Number((zoom + 0.1).toFixed(1))))}
+                title="Zoom in"
+              >
                 <ZoomIn className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
 
+          {/* Preview stage */}
           <div
             className={cn(
-              "flex-1 flex items-center justify-center p-8 overflow-auto",
+              "relative flex-1 flex items-center justify-center p-8 overflow-auto transition-colors duration-200",
               previewBg === "dark" && "bg-[#0d1117]",
               previewBg === "light" && "bg-[#f6f8fa]",
               previewBg === "transparent" && "bg-transparent"
             )}
           >
+            {/* Subtle ambient backdrop glow */}
+            {svg && !loading && previewBg !== "light" && (
+              <div
+                className="pointer-events-none absolute inset-0 opacity-25"
+                style={{
+                  background: `radial-gradient(600px circle at 50% 50%, ${activeTheme?.preview_colors.accent || "#39d353"}33, transparent 70%)`,
+                }}
+              />
+            )}
+
             {loading && (
-              <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                <Loader2 className="h-8 w-8 animate-spin" />
-                <p className="text-sm">Fetching contributions…</p>
+              <div className="flex flex-col items-center gap-3 rounded-2xl border border-border/60 bg-card/70 px-8 py-7 backdrop-blur-md shadow-xl">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                <div className="text-center">
+                  <p className="text-sm font-medium text-foreground">Fetching contributions…</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Pulling activity for @{inputUser || username}
+                  </p>
+                </div>
               </div>
             )}
+
             {!loading && !svg && !error && (
-              <div className="text-center max-w-sm">
-                <p className="text-muted-foreground text-sm mb-4">
-                  Enter a GitHub username above to load contribution data and start designing.
+              <div className="max-w-md w-full rounded-2xl border border-border/60 bg-card/60 p-8 text-center backdrop-blur-md shadow-xl">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <h2 className="text-base font-semibold text-foreground">
+                  Start designing your heatmap
+                </h2>
+                <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
+                  Enter any GitHub username above to load their contribution graph and customize it live.
                 </p>
-                <p className="text-xs text-muted-foreground/70">
-                  Tip: try <button className="underline hover:text-foreground" onClick={() => { setInputUser("octocat"); }}>octocat</button>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-xs text-muted-foreground/80">Try:</span>
+                  {["torvalds", "octocat", "gaearon"].map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      onClick={() => handleFetch(false, sample)}
+                      className="rounded-full border border-border/70 bg-secondary/50 px-3 py-1 font-mono text-xs text-foreground hover:border-primary/50 hover:bg-primary/10 hover:text-primary transition-colors"
+                    >
+                      @{sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {error && !loading && (
+              <div className="max-w-md w-full rounded-2xl border border-red-500/30 bg-red-950/25 p-6 text-center backdrop-blur-md shadow-xl">
+                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+                  <AlertCircle className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-semibold text-red-300">
+                  Could not load contributions
+                </p>
+                <p className="mt-1 text-xs text-red-300/80 break-words">{error}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-4 rounded-lg border-red-500/30 text-red-200 hover:bg-red-500/15"
+                  onClick={() => handleFetch()}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Try again
+                </Button>
+                <p className="mt-3 text-[11px] text-muted-foreground">
+                  Tip: setting <code className="rounded bg-secondary px-1 py-0.5 font-mono text-[10px]">GITHUB_TOKEN</code> on the backend improves rate limits.
                 </p>
               </div>
             )}
-            {error && (
-              <div className="text-center text-red-400 text-sm max-w-md">
-                <p className="font-medium mb-1">Could not load contributions</p>
-                <p className="text-red-400/80">{error}</p>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Note: a GitHub personal access token improves rate limits. Set GITHUB_TOKEN on the backend.
-                </p>
-              </div>
-            )}
+
             {svg && !loading && (
               <div
                 style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
-                className="transition-transform"
+                className={cn(
+                  "relative rounded-2xl p-2 transition-transform duration-150",
+                  previewBg === "dark" && "shadow-2xl ring-1 ring-white/10",
+                  previewBg === "light" && "shadow-xl ring-1 ring-black/10",
+                  previewBg === "transparent" && "ring-1 ring-border/40"
+                )}
                 dangerouslySetInnerHTML={{ __html: svg }}
               />
             )}
