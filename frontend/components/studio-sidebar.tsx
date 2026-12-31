@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleDot,
   Eye,
+  GitCompare,
   Grid2x2,
   LayoutGrid,
   Palette,
@@ -31,6 +32,7 @@ const VIZ_ITEMS = [
   { id: "bars", label: "Bars", icon: BarChart3 },
   { id: "circular", label: "Circular", icon: CircleDot },
   { id: "timeline", label: "Timeline", icon: TrendingUp },
+  { id: "compare", label: "Compare", icon: GitCompare },
 ] as const;
 
 const DISPLAY_TOGGLES = [

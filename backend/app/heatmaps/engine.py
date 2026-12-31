@@ -3411,6 +3411,149 @@ def render_timeline_svg(
     return "\n".join(parts)
 
 
+def render_compare_svg(
+    days: list[dict[str, Any]],
+    theme: dict[str, Any],
+    options: dict[str, Any],
+) -> str:
+    """Year-over-year comparison card showing two stacked calendar grids + delta badges."""
+    bg = sanitize_color(theme.get("bg", "#0d1117"))
+    border = sanitize_color(theme.get("border", "#30363d"))
+    empty = sanitize_color(theme.get("empty", "#161b22"))
+    levels = [sanitize_color(c) for c in theme.get("levels", ["#0e4429", "#006d32", "#26a641", "#39d353"])]
+    palette = [empty] + levels[:4]
+    while len(palette) < 5:
+        palette.append(palette[-1])
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    font = theme.get("font_family", "sans-serif")
+    accent = sanitize_color(theme.get("accent", palette[4]))
+
+    cell_size = max(7, min(12, int(options.get("cell_size", 10))))
+    cell_gap = max(1, min(4, int(options.get("cell_gap", 2))))
+    cell_radius = float(options.get("cell_radius", theme.get("cell_radius", 2)))
+
+    # Group normalized days by calendar year
+    by_year: dict[str, list[dict[str, Any]]] = {}
+    for d in days:
+        yr = str(d.get("date", ""))[:4]
+        if yr.isdigit():
+            by_year.setdefault(yr, []).append(d)
+
+    years_sorted = sorted(by_year.keys())
+    if len(years_sorted) >= 2:
+        prev_yr, curr_yr = years_sorted[-2], years_sorted[-1]
+        prev_days, curr_days = by_year[prev_yr], by_year[curr_yr]
+    elif len(years_sorted) == 1:
+        prev_yr, curr_yr = None, years_sorted[0]
+        prev_days, curr_days = [], by_year[curr_yr]
+    else:
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="600" height="120">'
+            f'{rect(0, 0, 600, 120, bg, 12)}'
+            f'{text("Load 2Y+ contributions to compare years", 300, 64, muted, 12, font, anchor="middle")}'
+            f'</svg>'
+        )
+
+    curr_stats = compute_stats(curr_days)
+    prev_stats = compute_stats(prev_days) if prev_days else None
+
+    curr_weeks = group_by_weeks(curr_days)
+    prev_weeks = group_by_weeks(prev_days) if prev_days else []
+    max_weeks = max(len(curr_weeks), len(prev_weeks), 1)
+    grid_w = max_weeks * cell_size + (max_weeks - 1) * cell_gap
+    grid_h = 7 * cell_size + 6 * cell_gap
+
+    pad_x = 20
+    header_h = 46
+    row_label_h = 20
+    row_gap = 18
+    n_rows = 2 if prev_days else 1
+    total_w = max(560, pad_x * 2 + grid_w)
+    total_h = header_h + n_rows * (row_label_h + grid_h) + (n_rows - 1) * row_gap + 22
+
+    def delta_pct(curr_v: float, prev_v: float) -> str:
+        if prev_v <= 0:
+            return "+100%" if curr_v > 0 else "0%"
+        pct = round(((curr_v - prev_v) / prev_v) * 100)
+        return f"+{pct}%" if pct >= 0 else f"{pct}%"
+
+    def delta_days(curr_v: int, prev_v: int) -> str:
+        diff = curr_v - prev_v
+        return f"+{diff}d" if diff >= 0 else f"{diff}d"
+
+    defs = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&amp;display=swap\');</style>'
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
+        f'viewBox="0 0 {total_w} {total_h}" role="img" aria-label="Year-over-year contribution comparison">',
+        f"<title>Year-over-Year Comparison</title>",
+        f"<defs>{defs}</defs>",
+        rect(0, 0, total_w, total_h, bg, 12, extra=f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""),
+    ]
+
+    # Header title
+    title = f"{prev_yr} vs {curr_yr}" if prev_yr else f"{curr_yr} Overview"
+    parts.append(text("Year-over-Year", pad_x, 23, text_color, 13, font, weight="700"))
+    parts.append(text(title, pad_x + 104, 23, muted, 11, font, weight="500"))
+
+    # Right-aligned delta badges
+    if prev_stats:
+        total_delta = delta_pct(curr_stats["total"], prev_stats["total"])
+        streak_delta = delta_days(curr_stats["longest_streak"], prev_stats["longest_streak"])
+        active_delta = delta_pct(curr_stats["active_days"], prev_stats["active_days"])
+        badges = [
+            ("TOTAL", total_delta, curr_stats["total"] >= prev_stats["total"]),
+            ("STREAK", streak_delta, curr_stats["longest_streak"] >= prev_stats["longest_streak"]),
+            ("ACTIVE", active_delta, curr_stats["active_days"] >= prev_stats["active_days"]),
+        ]
+        rx = total_w - pad_x
+        for lbl, val, positive in reversed(badges):
+            content = f"{lbl} {val}"
+            bw = max(66, len(content) * 6.0 + 16)
+            bx = rx - bw
+            val_col = accent if positive else "#f87171"
+            parts.append(rect(bx, 11, bw, 20, empty, 10, extra=f'stroke="{esc(val_col)}" stroke-opacity="0.45" stroke-width="0.9"'))
+            parts.append(text(lbl, bx + 8, 24.5, muted, 8, font, weight="700"))
+            parts.append(text(val, bx + bw - 8, 24.5, val_col, 9.5, font, anchor="end", weight="700"))
+            rx = bx - 8
+    else:
+        parts.append(
+            text("Tip: switch to 2Y+ to compare years", total_w - pad_x, 23, muted, 9.5, font, anchor="end")
+        )
+
+    # Render stacked year grids (most recent on top)
+    rows: list[tuple[str, list[list[dict[str, Any] | None]], dict[str, Any]]] = [
+        (curr_yr, curr_weeks, curr_stats)
+    ]
+    if prev_yr and prev_stats:
+        rows.append((prev_yr, prev_weeks, prev_stats))
+
+    y_cursor = float(header_h)
+    for yr_label, yr_weeks, yr_stats in rows:
+        # Row header: year pill + totals
+        parts.append(rect(pad_x, y_cursor, 44, 15, accent if yr_label == curr_yr else empty, 4, extra='fill-opacity="0.18"' if yr_label == curr_yr else ""))
+        parts.append(
+            text(yr_label, pad_x + 22, y_cursor + 11, accent if yr_label == curr_yr else muted, 9.5, font, anchor="middle", weight="700")
+        )
+        summary = f"{yr_stats['total']:,} contributions · {yr_stats['active_days']} active days · {yr_stats['longest_streak']}d best"
+        parts.append(text(summary, pad_x + 54, y_cursor + 11, muted, 9.5, font))
+
+        grid_y = y_cursor + row_label_h
+        for wi, wk in enumerate(yr_weeks):
+            for di, day in enumerate(wk):
+                if day is None:
+                    continue
+                x = pad_x + wi * (cell_size + cell_gap)
+                y = grid_y + di * (cell_size + cell_gap)
+                lvl = max(0, min(4, int(day.get("level", 0))))
+                parts.append(rect(x, y, cell_size, cell_size, palette[lvl], cell_radius))
+
+        y_cursor = grid_y + grid_h + row_gap
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 RENDERERS = {
     "calendar": render_calendar_svg,
     "compact": render_compact_svg,
@@ -3418,6 +3561,7 @@ RENDERERS = {
     "bars": render_bars_svg,
     "pixel": render_pixel_svg,
     "timeline": render_timeline_svg,
+    "compare": render_compare_svg,
 }
 
 

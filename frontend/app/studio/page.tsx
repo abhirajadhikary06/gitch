@@ -154,6 +154,17 @@ export default function StudioPage() {
     }
   }
 
+  // Auto-upgrade to 2Y when switching into YoY compare mode
+  useEffect(() => {
+    if (config.visualization_type === "compare" && years < 2) {
+      setYears(2);
+      if (contributions?.username) {
+        handleFetch(false, contributions.username, 2);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.visualization_type]);
+
   function handleLoadDesign(design: SavedDesign) {
     updateConfig({
       ...(design.config || {}),
