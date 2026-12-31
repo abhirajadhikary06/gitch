@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   AtSign,
   Grid,
   Loader2,
@@ -181,12 +182,14 @@ export default function StudioPage() {
               />
             </div>
             <Button
-              size="sm"
-              className="h-9 rounded-lg px-4 shadow-sm"
+              size="icon"
+              className="h-9 w-9 shrink-0 rounded-lg shadow-sm"
               onClick={() => handleFetch()}
               disabled={loading}
+              title="Load contributions"
+              aria-label="Load contributions"
             >
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Load"}
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
             </Button>
             {contributions && (
               <Button
