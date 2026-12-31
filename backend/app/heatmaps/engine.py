@@ -522,6 +522,102 @@ def _render_cyberpunk_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Neon Glow — glowing circuit board traces & Charge % HUD helpers
+# ---------------------------------------------------------------------------
+
+def _render_neon_traces(
+    cell_coords: dict[str, tuple[float, float, int]],
+    glow_active: bool = True,
+) -> list[str]:
+    """Connect consecutive active calendar days with glowing PCB trace lines."""
+    parts: list[str] = []
+    parsed_dates = sorted(
+        (date.fromisoformat(iso), iso) for iso in cell_coords.keys()
+    )
+    date_set = {dt: iso for dt, iso in parsed_dates}
+    glow_attr = 'filter="url(#glow)"' if glow_active else ""
+
+    for dt, iso in parsed_dates:
+        nxt = dt + timedelta(days=1)
+        if nxt not in date_set:
+            continue
+        x1, y1, lvl1 = cell_coords[iso]
+        x2, y2, lvl2 = cell_coords[date_set[nxt]]
+        high = max(lvl1, lvl2)
+        color = "#76ff03" if high >= 4 else ("#00e5ff" if high >= 2 else "#e040fb")
+        opacity = "0.75" if high >= 3 else "0.42"
+        width = "1.8" if high >= 3 else "1.2"
+        parts.append(
+            f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+            f'stroke="{color}" stroke-opacity="{opacity}" stroke-width="{width}" '
+            f'stroke-linecap="round" {glow_attr}/>'
+        )
+    return parts
+
+
+def _render_neon_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a glowing Charge % bar footer based on active days."""
+    cyan = sanitize_color(theme.get("accent", "#00e5ff"))
+    lime = "#76ff03"
+    muted = sanitize_color(theme.get("text_muted", "#6b6b8a"))
+    charge_pct = float(stats["consistency_pct"])
+    fs = max(9.0, min(font_size, 10.0))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="4" fill="#0d0d16" stroke="{cyan}" stroke-opacity="0.45" stroke-width="1"/>'
+    )
+
+    # Zap icon + Charge %
+    parts.append(_svg_icon("zap", x + 8, y + (box_h - 11) / 2, 11, lime))
+    charge_label = f"CHARGE {charge_pct:.1f}%"
+    parts.append(
+        f'<text x="{x + 23:.1f}" y="{text_y:.1f}" fill="{lime}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(charge_label)}</text>'
+    )
+
+    # Active days + best streak summary
+    meta_x = x + 23 + len(charge_label) * (fs * 0.62) + 16
+    meta_label = f"{stats['active_days']} active · best {stats['longest_streak']}d"
+    parts.append(
+        f'<text x="{meta_x:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}">'
+        f'{esc(meta_label)}</text>'
+    )
+
+    # Glowing gradient Charge % bar (right-aligned)
+    bar_w = min(150.0, width * 0.28)
+    bar_h = 9.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    fill_w = max(0.0, min(bar_w, bar_w * (charge_pct / 100.0)))
+
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4.5" fill="#1a1a2e"/>'
+    )
+    if fill_w > 0:
+        parts.append(
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{fill_w:.1f}" height="{bar_h:.1f}" '
+            f'rx="4.5" fill="url(#neonChargeGrad)" filter="url(#glow)"/>'
+        )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -906,15 +1002,20 @@ def render_calendar_svg(
     is_rpg = theme.get("id") == "retro_pixel"
     is_terminal = theme.get("id") == "terminal_green"
     is_cyber = theme.get("id") == "cyberpunk"
+    is_neon = theme.get("id") == "neon_glow"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
     streak_dates = _longest_streak_dates(days) if is_cyber else set()
+
+    if is_neon:
+        # Scale glow radius with longest streak length
+        glow_blur = round(min(7.5, glow_blur + stats.get("longest_streak", 0) * 0.08), 2)
 
     weeks = group_by_weeks(days)
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon) else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -949,6 +1050,15 @@ def render_calendar_svg(
     elif is_cyber:
         defs_inner = (
             '<style>@import url(\'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&amp;display=swap\');</style>'
+        )
+    elif is_neon:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&amp;display=swap\');</style>'
+            '<linearGradient id="neonChargeGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            '<stop offset="0%" stop-color="#e040fb"/>'
+            '<stop offset="50%" stop-color="#00e5ff"/>'
+            '<stop offset="100%" stop-color="#76ff03"/>'
+            '</linearGradient>'
         )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
@@ -1022,6 +1132,8 @@ def render_calendar_svg(
 
     # Cells
     peak_streak_weeks: list[int] = []
+    neon_coords: dict[str, tuple[float, float, int]] = {}
+    neon_cells: list[str] = []
     for wi, week in enumerate(weeks):
         if is_cyber and any(d is not None and d.get("date") in streak_dates for d in week):
             peak_streak_weeks.append(wi)
@@ -1057,12 +1169,29 @@ def render_calendar_svg(
                     )
                 else:
                     parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
+            elif is_neon:
+                neon_cells.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
+                if day.get("count", 0) > 0:
+                    cx, cy = x + cell_size / 2.0, y + cell_size / 2.0
+                    neon_coords[day["date"]] = (cx, cy, level)
+                    if level >= 2:
+                        dot_r = max(1.1, cell_size * 0.14)
+                        neon_cells.append(
+                            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{dot_r:.1f}" '
+                            f'fill="#ffffff" fill-opacity="{0.75 if level >= 4 else 0.45}"/>'
+                        )
             else:
                 if style == "pixel":
                     cell_radius = 0
                 parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
             # accessibility title
             # (skip nested <title> for performance; aria on root is enough)
+
+    # Render circuit traces beneath Neon Glow cells
+    if is_neon:
+        if neon_coords:
+            parts.extend(_render_neon_traces(neon_coords, glow_active=show_glow))
+        parts.extend(neon_cells)
 
     # Cyberpunk angled corner brackets around contiguous peak streak week spans
     if is_cyber and peak_streak_weeks:
@@ -1129,6 +1258,16 @@ def render_calendar_svg(
             ))
         elif is_cyber:
             parts.extend(_render_cyberpunk_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_neon:
+            parts.extend(_render_neon_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
