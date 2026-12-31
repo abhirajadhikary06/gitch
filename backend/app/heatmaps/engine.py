@@ -769,6 +769,124 @@ def _render_forest_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Ocean Blue — ocean depth zones, bubbles/waves & Depth HUD helpers
+# ---------------------------------------------------------------------------
+
+def _ocean_zone(total: int) -> tuple[str, int | None]:
+    if total >= 3000:
+        return "Abyss", None
+    if total >= 1000:
+        return "Twilight", 3000
+    return "Sunlight", 1000
+
+
+def _render_ocean_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    radius: float = 4.0,
+    is_streak_day: bool = False,
+) -> list[str]:
+    """Render an ocean cell with subtle bubble & wave accents on high streaks."""
+    parts: list[str] = []
+    lvl = max(0, min(4, level))
+    fill = palette[lvl]
+    stroke = 'stroke="#7ef9ff" stroke-opacity="0.45" stroke-width="0.8"' if is_streak_day else ""
+    parts.append(rect(x, y, size, size, fill, radius, extra=stroke))
+
+    if lvl >= 3 or (is_streak_day and lvl >= 2):
+        # Tiny rising bubble ring inside high-activity / streak cells
+        bx = x + size * 0.68
+        by = y + size * 0.34
+        parts.append(
+            f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="{max(1.0, size * 0.13):.1f}" '
+            f'fill="none" stroke="#e0f7fa" stroke-opacity="0.6" stroke-width="0.7"/>'
+        )
+        if lvl == 4:
+            # Subtle wave crest sheen
+            parts.append(
+                f'<path d="M {x + size * 0.18:.1f} {y + size * 0.68:.1f} '
+                f'Q {x + size * 0.38:.1f} {y + size * 0.52:.1f} {x + size * 0.55:.1f} {y + size * 0.68:.1f} '
+                f'T {x + size * 0.84:.1f} {y + size * 0.68:.1f}" '
+                f'fill="none" stroke="#0a1628" stroke-opacity="0.35" stroke-width="0.9" stroke-linecap="round"/>'
+            )
+    return parts
+
+
+def _render_ocean_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render an ocean depth rank HUD footer (e.g. Depth: 1,420m · Twilight)."""
+    accent = sanitize_color(theme.get("accent", "#0ad4d4"))
+    light = "#7ef9ff"
+    muted = sanitize_color(theme.get("text_muted", "#4a7c8c"))
+    zone, next_depth = _ocean_zone(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="6" fill="#0c1f35" stroke="#0e4d64" stroke-width="1"/>'
+    )
+
+    # Zone pill
+    badge_w = max(72.0, 20.0 + len(zone) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="4" fill="{accent}" fill-opacity="0.2"/>'
+    )
+    parts.append(
+        f'<text x="{x + 4 + badge_w / 2:.1f}" y="{text_y:.1f}" fill="{light}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="600" text-anchor="middle">'
+        f'{esc(zone)}</text>'
+    )
+
+    # Depth rank readout
+    depth_x = x + badge_w + 16
+    depth_label = f"Depth: {stats['total']:,}m"
+    parts.append(
+        f'<text x="{depth_x:.1f}" y="{text_y:.1f}" fill="#e0f7fa" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(depth_label)}</text>'
+    )
+
+    streak_x = depth_x + len(depth_label) * (fs * 0.56) + 16
+    parts.append(
+        f'<text x="{streak_x:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["longest_streak"]}d current · {stats["consistency_pct"]}% active</text>'
+    )
+
+    # Right-aligned depth gauge bar
+    gauge_goal = next_depth or max(stats["total"], 3000)
+    progress = max(0.0, min(1.0, stats["total"] / gauge_goal))
+    bar_w = min(130.0, width * 0.22)
+    bar_h = 8.0
+    bar_x = x + width - bar_w - 10
+    bar_y = y + (box_h - bar_h) / 2
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="#0d2b3e"/>'
+    )
+    parts.append(
+        f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+        f'rx="4" fill="url(#oceanGaugeGrad)"/>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1155,9 +1273,10 @@ def render_calendar_svg(
     is_cyber = theme.get("id") == "cyberpunk"
     is_neon = theme.get("id") == "neon_glow"
     is_forest = theme.get("id") == "forest"
+    is_ocean = theme.get("id") == "ocean_blue"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest) else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
@@ -1168,7 +1287,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean) else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -1213,6 +1332,20 @@ def render_calendar_svg(
             '<stop offset="100%" stop-color="#76ff03"/>'
             '</linearGradient>'
         )
+    elif is_ocean:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<linearGradient id="oceanDepthGrad" x1="0%" y1="0%" x2="0%" y2="100%">'
+            '<stop offset="0%" stop-color="#14919b" stop-opacity="0.16"/>'
+            '<stop offset="50%" stop-color="#0e4d64" stop-opacity="0.12"/>'
+            '<stop offset="100%" stop-color="#030a14" stop-opacity="0.28"/>'
+            '</linearGradient>'
+            '<linearGradient id="oceanGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+            '<stop offset="0%" stop-color="#0e4d64"/>'
+            '<stop offset="50%" stop-color="#0ad4d4"/>'
+            '<stop offset="100%" stop-color="#7ef9ff"/>'
+            '</linearGradient>'
+        )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
     if show_glow:
@@ -1230,6 +1363,11 @@ def render_calendar_svg(
         parts.append(
             f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
             f'fill="url(#scanlines)" pointer-events="none"/>'
+        )
+    elif is_ocean:
+        parts.append(
+            f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
+            f'fill="url(#oceanDepthGrad)" pointer-events="none"/>'
         )
 
     # Weekday labels
@@ -1340,6 +1478,12 @@ def render_calendar_svg(
                     is_streak_day=(day.get("date") in streak_dates),
                     is_campfire=bool(campfire_date and day.get("date") == campfire_date),
                 ))
+            elif is_ocean:
+                parts.extend(_render_ocean_cell(
+                    x, y, cell_size, level, palette,
+                    radius=cell_radius,
+                    is_streak_day=(day.get("date") in streak_dates),
+                ))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -1440,6 +1584,16 @@ def render_calendar_svg(
             ))
         elif is_forest:
             parts.extend(_render_forest_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_ocean:
+            parts.extend(_render_ocean_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
