@@ -3008,17 +3008,18 @@ def render_timeline_svg(
     theme: dict[str, Any],
     options: dict[str, Any],
 ) -> str:
-    """Smooth line chart of daily contribution counts over time."""
+    """UI-rich smooth area chart of daily contribution counts over time."""
     from calendar import month_abbr as _month_abbr
 
     width = int(options.get("width", 800))
-    height = int(options.get("height", 160))
-    pad_left = 36
-    pad_right = 16
-    pad_top = 16
-    pad_bottom = 32
+    height = int(options.get("height", 236))
+    pad_left = 40
+    pad_right = 20
+    pad_top = 56
+    pad_bottom = 44
 
     bg = sanitize_color(theme.get("bg", "#0d1117"))
+    border = sanitize_color(theme.get("border", "#30363d"))
     levels = [sanitize_color(c) for c in theme.get("levels", ["#0e4429", "#006d32", "#26a641", "#39d353"])]
     accent = sanitize_color(theme.get("accent", levels[-1] if levels else "#39d353"))
     empty = sanitize_color(theme.get("empty", "#161b22"))
@@ -3026,12 +3027,11 @@ def render_timeline_svg(
     muted = sanitize_color(theme.get("text_muted", "#7d8590"))
     font = theme.get("font_family", "sans-serif")
     font_size = float(theme.get("font_size", 11))
+    show_month = options.get("show_month_labels", True)
     show_total = options.get("show_total", True)
     show_year = options.get("show_year", False)
-    show_glow = bool(theme.get("show_glow", False))
-    glow_color = sanitize_color(theme.get("glow_color", accent))
+    stats: dict[str, Any] = options.get("stats") or compute_stats(days)
 
-    # Sort days
     sorted_days = sorted(days, key=lambda d: d["date"])
     if not sorted_days:
         return (
@@ -3039,120 +3039,171 @@ def render_timeline_svg(
             f'{rect(0, 0, width, height, bg, 12)}</svg>'
         )
 
-    # Compute year range label
     year_label = ""
-    if sorted_days:
-        try:
-            y0 = date.fromisoformat(sorted_days[0]["date"]).year
-            y1 = date.fromisoformat(sorted_days[-1]["date"]).year
-            year_label = str(y0) if y0 == y1 else f"{y0}–{y1}"
-        except Exception:
-            pass
+    try:
+        y0 = date.fromisoformat(sorted_days[0]["date"]).year
+        y1 = date.fromisoformat(sorted_days[-1]["date"]).year
+        year_label = str(y0) if y0 == y1 else f"{y0}–{y1}"
+    except Exception:
+        pass
 
     counts = [d.get("count", 0) for d in sorted_days]
-    max_count = max(counts) if counts else 1
-    max_count = max(max_count, 1)
+    max_count = max(max(counts) if counts else 1, 1)
     total = sum(counts)
     n = len(sorted_days)
+    avg_val = total / n if n else 0.0
+    peak_idx = counts.index(max(counts)) if counts and max(counts) > 0 else None
 
     chart_w = width - pad_left - pad_right
     chart_h = height - pad_top - pad_bottom
+    base_y = pad_top + chart_h
 
     def px(i: int) -> float:
-        return pad_left + (i / (n - 1)) * chart_w if n > 1 else pad_left
+        return pad_left + (i / (n - 1)) * chart_w if n > 1 else pad_left + chart_w / 2.0
 
-    def py(v: int) -> float:
-        return pad_top + chart_h - (v / max_count) * chart_h
+    def py(v: float) -> float:
+        return base_y - (v / max_count) * chart_h
 
-    parts: list[str] = []
-    parts.append(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-        f'viewBox="0 0 {width} {height}" role="img" aria-label="Contribution timeline">'
+    line_start = levels[1] if len(levels) > 1 else accent
+    line_mid = levels[2] if len(levels) > 2 else accent
+
+    tl_defs = (
+        '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&amp;display=swap\');</style>'
+        f'<linearGradient id="tlAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">'
+        f'<stop offset="0%" stop-color="{esc(accent)}" stop-opacity="0.36"/>'
+        f'<stop offset="65%" stop-color="{esc(accent)}" stop-opacity="0.08"/>'
+        f'<stop offset="100%" stop-color="{esc(accent)}" stop-opacity="0"/>'
+        f'</linearGradient>'
+        f'<linearGradient id="tlLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">'
+        f'<stop offset="0%" stop-color="{esc(line_start)}"/>'
+        f'<stop offset="50%" stop-color="{esc(line_mid)}"/>'
+        f'<stop offset="100%" stop-color="{esc(accent)}"/>'
+        f'</linearGradient>'
+        f'<filter id="tlGlow" x="-20%" y="-30%" width="140%" height="160%">'
+        f'<feGaussianBlur stdDeviation="2.5" result="blur"/>'
+        f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
+        f'</filter>'
     )
-    parts.append(f"<title>Contribution timeline — {total:,} contributions</title>")
 
-    # Single <defs>: font + optional glow filter
-    tl_defs = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
-    if show_glow:
-        tl_defs += (
-            '<filter id="glow" x="-20%" y="-20%" width="140%" height="140%">'
-            '<feGaussianBlur stdDeviation="2.5" result="blur"/>'
-            '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
-            '</filter>'
-        )
-    parts.append(f'<defs>{tl_defs}</defs>')
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="Contribution timeline">',
+        f"<title>Contribution timeline — {total:,} contributions</title>",
+        f"<defs>{tl_defs}</defs>",
+        rect(0, 0, width, height, bg, 12, extra=f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""),
+    ]
 
-    parts.append(rect(0, 0, width, height, bg, 12))
+    # Header bar: title + year pill + right-aligned stat chips
+    parts.append(text("Activity Timeline", pad_left, 26, text_color, 13, font, weight="700"))
+    if show_year and year_label:
+        pill_x = pad_left + 114
+        pill_w = max(46, len(year_label) * 7 + 14)
+        parts.append(rect(pill_x, 14, pill_w, 16, accent, 8, extra='fill-opacity="0.16"'))
+        parts.append(text(year_label, pill_x + pill_w / 2, 25.5, accent, 9.5, font, anchor="middle", weight="600"))
 
-    # Horizontal grid lines (3 levels)
-    for frac in [0.25, 0.5, 0.75, 1.0]:
-        gy = pad_top + chart_h - frac * chart_h
+    chips = [
+        ("AVG", f"{avg_val:.1f}/d", muted),
+        ("PEAK", f"{max_count:,}/d", accent),
+        ("STREAK", f"{stats.get('longest_streak', 0)}d", text_color),
+    ]
+    rx_cursor = width - pad_right
+    for chip_label, chip_val, val_color in reversed(chips):
+        content = f"{chip_label} {chip_val}"
+        cw = max(66, len(content) * 6.0 + 18)
+        cx = rx_cursor - cw
+        parts.append(rect(cx, 12, cw, 20, empty, 10, extra=f'stroke="{esc(border)}" stroke-opacity="0.65" stroke-width="0.8"' if border != "transparent" else ""))
+        parts.append(text(chip_label, cx + 9, 25.5, muted, 8.5, font, weight="600"))
+        parts.append(text(chip_val, cx + cw - 9, 25.5, val_color, 9.5, font, anchor="end", weight="700"))
+        rx_cursor = cx - 8
+
+    # Dashed horizontal grid lines + y-axis scale
+    for frac in (0.25, 0.5, 0.75, 1.0):
+        gy = base_y - frac * chart_h
         parts.append(
             f'<line x1="{pad_left:.1f}" y1="{gy:.1f}" x2="{pad_left + chart_w:.1f}" y2="{gy:.1f}" '
-            f'stroke="{muted}" stroke-opacity="0.15" stroke-width="1"/>'
+            f'stroke="{esc(muted)}" stroke-opacity="0.16" stroke-dasharray="3,4" stroke-width="1"/>'
         )
-        label_val = int(frac * max_count)
-        parts.append(text(str(label_val), pad_left - 4, gy + 4, muted, font_size - 1, font, anchor="end"))
-
-    # Month labels along x-axis
-    last_month = None
-    for i, d in enumerate(sorted_days):
-        try:
-            dt = date.fromisoformat(d["date"])
-        except Exception:
-            continue
-        if dt.month != last_month and dt.day <= 7:
-            last_month = dt.month
-            lx = px(i)
-            parts.append(text(_month_abbr[dt.month], lx, height - pad_bottom + 14, muted, font_size - 1, font, anchor="middle"))
-
-    # Filled area under curve
-    if n > 1:
-        area_pts = [f"{px(0):.1f},{py(0):.1f}"]
-        for i in range(1, n):
-            area_pts.append(f"{px(i):.1f},{py(counts[i]):.1f}")
-        area_pts.append(f"{px(n - 1):.1f},{pad_top + chart_h:.1f}")
-        area_pts.append(f"{pad_left:.1f},{pad_top + chart_h:.1f}")
-        area_path = "M " + " L ".join(area_pts) + " Z"
         parts.append(
-            f'<path d="{area_path}" fill="{accent}" fill-opacity="0.12"/>'
+            text(f"{int(round(frac * max_count))}", pad_left - 8, gy + 3.5, muted, 9, font, anchor="end")
         )
 
-    # Smooth line using cubic bezier
+    # Smooth cubic bezier curve used for BOTH area fill & stroke
     if n == 1:
         cx0, cy0 = px(0), py(counts[0])
-        parts.append(f'<circle cx="{cx0:.1f}" cy="{cy0:.1f}" r="3" fill="{accent}"/>')
+        parts.append(f'<circle cx="{cx0:.1f}" cy="{cy0:.1f}" r="4" fill="{esc(accent)}" filter="url(#tlGlow)"/>')
     else:
-        # Build smooth polyline path with cardinal spline approximation
-        path_parts = [f"M {px(0):.1f},{py(counts[0]):.1f}"]
+        curve_parts = [f"M {px(0):.1f},{py(counts[0]):.1f}"]
         for i in range(1, n):
             x0, y0 = px(i - 1), py(counts[i - 1])
             x1, y1 = px(i), py(counts[i])
-            cpx = (x0 + x1) / 2
-            path_parts.append(f"C {cpx:.1f},{y0:.1f} {cpx:.1f},{y1:.1f} {x1:.1f},{y1:.1f}")
-        line_path = " ".join(path_parts)
-        glow_attr = 'filter="url(#glow)"' if show_glow else ""
+            cpx = (x0 + x1) / 2.0
+            curve_parts.append(f"C {cpx:.1f},{y0:.1f} {cpx:.1f},{y1:.1f} {x1:.1f},{y1:.1f}")
+        line_path = " ".join(curve_parts)
+        area_path = f"{line_path} L {px(n - 1):.1f},{base_y:.1f} L {px(0):.1f},{base_y:.1f} Z"
+        parts.append(f'<path d="{area_path}" fill="url(#tlAreaGrad)"/>')
         parts.append(
-            f'<path d="{line_path}" fill="none" stroke="{accent}" '
-            f'stroke-width="2" stroke-linejoin="round" stroke-linecap="round" {glow_attr}/>'
+            f'<path d="{line_path}" fill="none" stroke="url(#tlLineGrad)" '
+            f'stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" filter="url(#tlGlow)"/>'
         )
 
-    # Total label
+    # Average dashed reference line
+    if avg_val > 0:
+        avg_y = py(avg_val)
+        parts.append(
+            f'<line x1="{pad_left:.1f}" y1="{avg_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{avg_y:.1f}" '
+            f'stroke="{esc(accent)}" stroke-opacity="0.5" stroke-dasharray="5,4" stroke-width="1"/>'
+        )
+        parts.append(text("avg", pad_left + chart_w - 2, avg_y - 3, accent, 8, font, anchor="end", weight="600"))
+
+    # Peak day guide line, dot & floating callout pill
+    if peak_idx is not None and n > 1:
+        peak_x, peak_y = px(peak_idx), py(counts[peak_idx])
+        parts.append(
+            f'<line x1="{peak_x:.1f}" y1="{peak_y:.1f}" x2="{peak_x:.1f}" y2="{base_y:.1f}" '
+            f'stroke="{esc(accent)}" stroke-opacity="0.35" stroke-dasharray="3,3" stroke-width="1"/>'
+        )
+        parts.append(f'<circle cx="{peak_x:.1f}" cy="{peak_y:.1f}" r="5.5" fill="{esc(accent)}" fill-opacity="0.22"/>')
+        parts.append(f'<circle cx="{peak_x:.1f}" cy="{peak_y:.1f}" r="3" fill="{esc(accent)}" stroke="{esc(bg)}" stroke-width="1.2"/>')
+        tag = f"{counts[peak_idx]:,}"
+        tw = max(24, len(tag) * 6.2 + 10)
+        tx = max(pad_left, min(pad_left + chart_w - tw, peak_x - tw / 2.0))
+        ty = max(36.0, peak_y - 23.0)
+        parts.append(rect(tx, ty, tw, 14, accent, 7))
+        parts.append(text(tag, tx + tw / 2.0, ty + 10.2, bg, 8.5, font, anchor="middle", weight="700"))
+
+    # Baseline
+    parts.append(
+        f'<line x1="{pad_left:.1f}" y1="{base_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{base_y:.1f}" '
+        f'stroke="{esc(muted)}" stroke-opacity="0.35" stroke-width="1"/>'
+    )
+
+    # Month labels along x-axis (own dedicated row)
+    if show_month:
+        last_month = None
+        last_lx = -40.0
+        for i, d in enumerate(sorted_days):
+            try:
+                dt = date.fromisoformat(d["date"])
+            except Exception:
+                continue
+            lx = px(i)
+            if dt.month != last_month and dt.day <= 7 and lx - last_lx >= 38:
+                last_month = dt.month
+                last_lx = lx
+                parts.append(text(_month_abbr[dt.month], lx, base_y + 15, muted, 9.5, font, anchor="middle"))
+
+    # Footer row (separate from month labels — zero overlap)
+    footer_y = height - 10
+    parts.append(
+        text(f"{stats.get('consistency_pct', 0)}% active days", pad_left, footer_y, muted, 9.5, font)
+    )
     if show_total:
         total_label = f"{total:,} contributions"
         if show_year and year_label:
             total_label = f"{total_label} in {year_label}"
         parts.append(
-            text(total_label, width - pad_right, height - pad_bottom + 14,
-                 text_color, font_size, font, anchor="end", weight="500")
+            text(total_label, width - pad_right, footer_y, text_color, font_size - 0.5, font, anchor="end", weight="600")
         )
-
-    # Baseline
-    base_y = pad_top + chart_h
-    parts.append(
-        f'<line x1="{pad_left:.1f}" y1="{base_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{base_y:.1f}" '
-        f'stroke="{muted}" stroke-opacity="0.3" stroke-width="1"/>'
-    )
 
     parts.append("</svg>")
     return "\n".join(parts)
