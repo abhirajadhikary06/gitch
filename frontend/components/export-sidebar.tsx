@@ -19,6 +19,7 @@ import {
   Save,
   Share2,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,8 @@ interface ExportSidebarProps {
   markdown: string;
   embedUrl: string;
   onLoadDesign: (design: SavedDesign) => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 function PanelSection({
@@ -97,6 +100,8 @@ export function ExportSidebar({
   markdown,
   embedUrl,
   onLoadDesign,
+  mobileOpen = false,
+  onMobileClose,
 }: ExportSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
@@ -309,7 +314,7 @@ export function ExportSidebar({
     setTimeout(() => setCopiedUrl(false), 2000);
   }
 
-  if (collapsed) {
+  if (collapsed && !mobileOpen) {
     return (
       <aside className="hidden lg:flex w-12 shrink-0 flex-col items-center gap-2 border-l border-border/60 bg-card/40 py-3 transition-all duration-200">
         <button
@@ -354,19 +359,30 @@ export function ExportSidebar({
     );
   }
 
-  return (
-    <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-border/60 bg-card/30 backdrop-blur-sm transition-all duration-200">
+  const sidebarBody = (
+    <>
       {/* Sidebar header */}
       <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
         <span className="text-sm font-semibold tracking-tight">Export</span>
-        <button
-          type="button"
-          onClick={() => setCollapsed(true)}
-          title="Collapse export panel"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-        >
-          <PanelRightClose className="h-4 w-4" />
-        </button>
+        {mobileOpen && onMobileClose ? (
+          <button
+            type="button"
+            onClick={onMobileClose}
+            title="Close export panel"
+            className="lg:hidden flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            title="Collapse export panel"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <PanelRightClose className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Scrollable controls */}
@@ -755,6 +771,25 @@ export function ExportSidebar({
           </p>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-border/60 bg-card/30 backdrop-blur-sm transition-all duration-200">
+        {sidebarBody}
+      </aside>
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={onMobileClose}
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-l border-border/60 bg-card shadow-2xl">
+            {sidebarBody}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

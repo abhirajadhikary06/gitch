@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -54,6 +55,8 @@ interface StudioSidebarProps {
   themes: ThemeMeta[];
   config: DesignConfig;
   updateConfig: (partial: Partial<DesignConfig>) => void;
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
 }
 
 function PanelSection({
@@ -99,6 +102,8 @@ export function StudioSidebar({
   themes,
   config,
   updateConfig,
+  mobileOpen = false,
+  onMobileClose,
 }: StudioSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
@@ -159,7 +164,7 @@ export function StudioSidebar({
     setOpenSections((prev) => ({ ...prev, [key]: true }));
   }
 
-  if (collapsed) {
+  if (collapsed && !mobileOpen) {
     return (
       <aside className="hidden md:flex w-12 shrink-0 flex-col items-center gap-2 border-r border-border/60 bg-card/40 py-3 transition-all duration-200">
         <button
@@ -194,19 +199,30 @@ export function StudioSidebar({
     );
   }
 
-  return (
-    <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-border/60 bg-card/30 backdrop-blur-sm transition-all duration-200">
+  const sidebarBody = (
+    <>
       {/* Sidebar header */}
       <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
         <span className="text-sm font-semibold tracking-tight">Customize</span>
-        <button
-          type="button"
-          onClick={() => setCollapsed(true)}
-          title="Collapse sidebar"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-        >
-          <PanelLeftClose className="h-4 w-4" />
-        </button>
+        {mobileOpen && onMobileClose ? (
+          <button
+            type="button"
+            onClick={onMobileClose}
+            title="Close customize panel"
+            className="md:hidden flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            title="Collapse sidebar"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {/* Scrollable controls */}
@@ -529,6 +545,25 @@ export function StudioSidebar({
           </div>
         </PanelSection>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-border/60 bg-card/30 backdrop-blur-sm transition-all duration-200">
+        {sidebarBody}
+      </aside>
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={onMobileClose}
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-border/60 bg-card shadow-2xl">
+            {sidebarBody}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

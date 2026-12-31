@@ -12,6 +12,8 @@ import {
   Moon,
   RefreshCw,
   RotateCcw,
+  Share2,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   ZoomIn,
@@ -59,6 +61,8 @@ export default function StudioPage() {
   const [inputUser, setInputUser] = useState("");
   const [years, setYears] = useState(1);
   const [markdown, setMarkdown] = useState("");
+  const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
+  const [mobileRightOpen, setMobileRightOpen] = useState(false);
 
   // Load themes
   useEffect(() => {
@@ -131,14 +135,6 @@ export default function StudioPage() {
   useEffect(() => {
     regenerate();
   }, [regenerate]);
-
-  // Update markdown when relevant
-  useEffect(() => {
-    if (!contributions?.username) return;
-    getMarkdownSnippet(contributions.username, config.theme_id, config.visualization_type)
-      .then((r) => setMarkdown(r.markdown))
-      .catch(() => {});
-  }, [contributions?.username, config.theme_id, config.visualization_type]);
 
   async function handleFetch(refresh = false, overrideUser?: string, overrideYears?: number) {
     const u = (overrideUser ?? (inputUser || username)).trim().replace(/^@/, "");
@@ -333,14 +329,26 @@ export default function StudioPage() {
           themes={themes}
           config={config}
           updateConfig={updateConfig}
+          mobileOpen={mobileLeftOpen}
+          onMobileClose={() => setMobileLeftOpen(false)}
         />
 
         {/* Center canvas */}
         <main className="flex-1 flex flex-col min-w-0 studio-grid relative">
           {/* Canvas toolbar */}
-          <div className="flex items-center justify-between gap-3 border-b border-border/50 bg-background/60 backdrop-blur-sm px-4 py-2">
-            {/* Surface switcher */}
+          <div className="flex items-center justify-between gap-2 border-b border-border/50 bg-background/60 backdrop-blur-sm px-3 sm:px-4 py-2">
+            {/* Mobile drawer toggle + surface switcher */}
             <div className="flex items-center gap-2">
+              <Button
+                size="icon"
+                variant="outline"
+                className="md:hidden h-7 w-7 rounded-md border-border/60"
+                onClick={() => setMobileLeftOpen(true)}
+                title="Customize"
+                aria-label="Open customize panel"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </Button>
               <span className="hidden sm:inline text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Canvas
               </span>
@@ -386,33 +394,45 @@ export default function StudioPage() {
               </span>
             </div>
 
-            {/* Zoom controls */}
-            <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+            {/* Zoom controls + mobile export toggle */}
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 rounded-md"
+                  onClick={() => setZoom(Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}
+                  title="Zoom out"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(1)}
+                  title="Reset zoom"
+                  className="w-12 text-center font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 rounded-md"
+                  onClick={() => setZoom(Math.min(2, Number((zoom + 0.1).toFixed(1))))}
+                  title="Zoom in"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </Button>
+              </div>
               <Button
                 size="icon"
-                variant="ghost"
-                className="h-7 w-7 rounded-md"
-                onClick={() => setZoom(Math.max(0.5, Number((zoom - 0.1).toFixed(1))))}
-                title="Zoom out"
+                variant="outline"
+                className="lg:hidden h-7 w-7 rounded-md border-border/60"
+                onClick={() => setMobileRightOpen(true)}
+                title="Export"
+                aria-label="Open export panel"
               >
-                <ZoomOut className="h-3.5 w-3.5" />
-              </Button>
-              <button
-                type="button"
-                onClick={() => setZoom(1)}
-                title="Reset zoom"
-                className="w-12 text-center font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-7 w-7 rounded-md"
-                onClick={() => setZoom(Math.min(2, Number((zoom + 0.1).toFixed(1))))}
-                title="Zoom in"
-              >
-                <ZoomIn className="h-3.5 w-3.5" />
+                <Share2 className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
@@ -523,6 +543,8 @@ export default function StudioPage() {
           markdown={markdown}
           embedUrl={embedUrl}
           onLoadDesign={handleLoadDesign}
+          mobileOpen={mobileRightOpen}
+          onMobileClose={() => setMobileRightOpen(false)}
         />
       </div>
     </div>

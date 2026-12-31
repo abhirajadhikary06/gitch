@@ -117,10 +117,15 @@ class ContributionService:
         max_age = max_age_hours or (self.settings.cache_ttl_seconds // 3600) or 1
         cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age)
 
-        snap = (
+        snaps = (
             ContributionSnapshot.query.filter_by(username=username)
             .order_by(ContributionSnapshot.fetched_at.desc())
-            .first()
+            .limit(20)
+            .all()
+        )
+        snap = next(
+            (s for s in snaps if int((s.meta or {}).get("years_fetched", 1)) == int(years)),
+            None,
         )
         if not snap:
             return None
