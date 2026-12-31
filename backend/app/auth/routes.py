@@ -55,6 +55,14 @@ def github_login():
         secure=settings.is_production,
         max_age=600,
     )
+    resp.set_cookie(
+        "gitch_oauth_private",
+        "1" if include_private else "0",
+        httponly=True,
+        samesite="Lax",
+        secure=settings.is_production,
+        max_age=600,
+    )
     return resp
 
 
@@ -80,10 +88,12 @@ def github_callback():
     except Exception as exc:
         return jsonify({"ok": False, "error": f"OAuth exchange failed: {exc}"}), 502
 
-    session_token = sign_session(profile)
+    has_private = request.cookies.get("gitch_oauth_private") == "1"
+    session_token = sign_session(profile, access_token=access_token, has_private_scope=has_private)
     redirect_target = f"{settings.frontend_url.rstrip('/')}/studio"
     resp = make_response(redirect(redirect_target))
     resp.delete_cookie(STATE_COOKIE_NAME)
+    resp.delete_cookie("gitch_oauth_private")
     resp.set_cookie(
         SESSION_COOKIE_NAME,
         session_token,

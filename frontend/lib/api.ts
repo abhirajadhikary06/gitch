@@ -74,10 +74,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export async function fetchContributions(
   username: string,
   years = 1,
-  refresh = false
+  refresh = false,
+  includePrivate = false
 ): Promise<ContributionData> {
   const q = new URLSearchParams({ years: String(years) });
   if (refresh) q.set("refresh", "true");
+  if (includePrivate) q.set("include_private", "true");
   const data = await request<{ data: ContributionData }>(
     `/api/v1/contributions/${encodeURIComponent(username)}?${q}`
   );
@@ -316,6 +318,7 @@ export type AuthUser = {
   name?: string;
   avatar_url?: string;
   profile_url?: string;
+  has_private_scope?: boolean;
 };
 
 export type AuthStatus = {

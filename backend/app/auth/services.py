@@ -85,20 +85,37 @@ def fetch_github_profile(access_token: str) -> dict[str, Any]:
         }
 
 
-def sign_session(profile: dict[str, Any]) -> str:
-    return _serializer().dumps({
+def sign_session(
+    profile: dict[str, Any],
+    access_token: Optional[str] = None,
+    has_private_scope: bool = False,
+) -> str:
+    payload: dict[str, Any] = {
         "id": profile.get("id"),
         "login": profile.get("login"),
         "name": profile.get("name"),
         "avatar_url": profile.get("avatar_url"),
         "profile_url": profile.get("profile_url"),
-    })
+        "has_private_scope": bool(has_private_scope),
+    }
+    if access_token:
+        payload["_gh_token"] = access_token
+    return _serializer().dumps(payload)
 
 
-def verify_session(token: Optional[str]) -> Optional[dict[str, Any]]:
+def verify_session_raw(token: Optional[str]) -> Optional[dict[str, Any]]:
+    """Return full signed session payload including internal _gh_token."""
     if not token:
         return None
     try:
         return _serializer().loads(token, max_age=SESSION_MAX_AGE)
     except (BadSignature, SignatureExpired):
         return None
+
+
+def verify_session(token: Optional[str]) -> Optional[dict[str, Any]]:
+    """Return public user profile from signed session (never exposes _gh_token)."""
+    data = verify_session_raw(token)
+    if not data:
+        return None
+    return {k: v for k, v in data.items() if k != "_gh_token"}

@@ -17,8 +17,21 @@ def get_contributions(username: str):
     years = request.args.get("years", 1, type=int)
     years = max(1, min(years, 5))
     force = request.args.get("refresh", "false").lower() in ("1", "true", "yes")
+    include_private = request.args.get("include_private", "false").lower() in ("1", "true", "yes")
 
     try:
+        if include_private:
+            from app.auth.services import SESSION_COOKIE_NAME, verify_session_raw
+            from app.github.client import GitHubClient
+
+            session_data = verify_session_raw(request.cookies.get(SESSION_COOKIE_NAME))
+            gh_token = (session_data or {}).get("_gh_token")
+            if session_data and gh_token and (session_data.get("login") or "").lower() == username.strip().lstrip("@").lower():
+                client = GitHubClient(token=gh_token)
+                raw = client.get_contribution_years(username.strip().lstrip("@"), years=years)
+                raw["cached"] = False
+                raw["includes_private"] = True
+                return jsonify({"ok": True, "data": raw})
         svc = ContributionService()
         data = svc.fetch_and_cache(username, years=years, force_refresh=force)
         return jsonify({"ok": True, "data": data})

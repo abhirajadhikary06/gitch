@@ -80,6 +80,7 @@ export default function StudioPage() {
   const [arcadeOpen, setArcadeOpen] = useState(false);
   const [canvasTab, setCanvasTab] = useState<"heatmap" | "badges" | "languages">("heatmap");
   const [auth, setAuth] = useState<AuthStatus | null>(null);
+  const [includePrivate, setIncludePrivate] = useState(false);
 
   useEffect(() => {
     fetchAuthStatus()
@@ -199,7 +200,7 @@ export default function StudioPage() {
     setError(null);
     setUsername(u);
     try {
-      const data = await fetchContributions(u, targetYears, refresh);
+      const data = await fetchContributions(u, targetYears, refresh, includePrivate);
       setContributions(data);
       toast.success(
         `Loaded ${data.total_contributions.toLocaleString()} contributions (${targetYears}y)`
@@ -377,6 +378,36 @@ export default function StudioPage() {
                   />
                 )}
                 <span className="font-medium text-foreground">@{auth.user.login}</span>
+                {auth.user.has_private_scope ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !includePrivate;
+                      setIncludePrivate(next);
+                      const loaded = contributions?.username;
+                      if (loaded && loaded.toLowerCase() === auth.user?.login.toLowerCase()) {
+                        handleFetch(true, loaded, years);
+                      }
+                    }}
+                    title="Toggle private contributions"
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                      includePrivate
+                        ? "bg-primary/20 text-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {includePrivate ? "Private ON" : "Public only"}
+                  </button>
+                ) : (
+                  <a
+                    href={githubLoginUrl(true)}
+                    title="Grant repo scope to include private contributions"
+                    className="rounded-full px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-primary transition-colors"
+                  >
+                    +Private
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={handleLogout}
