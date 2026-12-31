@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  Bookmark,
   Check,
   ChevronDown,
   Code2,
@@ -10,22 +11,35 @@ import {
   ExternalLink,
   Info,
   Link2,
+  Loader2,
   PanelRightClose,
   PanelRightOpen,
+  Save,
   Share2,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  createDesign,
+  deleteDesign,
+  fetchDesigns,
+  updateDesign,
+  type DesignConfig,
+  type SavedDesign,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type SectionKey = "actions" | "markdown" | "url";
+type SectionKey = "actions" | "designs" | "markdown" | "url";
 
 interface ExportSidebarProps {
   svg: string | null;
   username?: string;
+  config: DesignConfig;
   markdown: string;
   embedUrl: string;
+  onLoadDesign: (design: SavedDesign) => void;
 }
 
 function PanelSection({
@@ -70,17 +84,110 @@ function PanelSection({
 export function ExportSidebar({
   svg,
   username,
+  config,
   markdown,
   embedUrl,
+  onLoadDesign,
 }: ExportSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     actions: true,
+    designs: true,
     markdown: true,
     url: true,
   });
+
+  // Saved designs state
+  const [designs, setDesigns] = useState<SavedDesign[]>([]);
+  const [designsLoading, setDesignsLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [designName, setDesignName] = useState("");
+  const [activeDesignId, setActiveDesignId] = useState<string | null>(null);
+
+  const loadDesigns = useCallback(async () => {
+    setDesignsLoading(true);
+    try {
+      const list = await fetchDesigns(username || undefined);
+      setDesigns(list);
+    } catch {
+      // Fail softly when backend isn't reachable
+    } finally {
+      setDesignsLoading(false);
+    }
+  }, [username]);
+
+  useEffect(() => {
+    loadDesigns();
+  }, [loadDesigns]);
+
+  async function handleSaveNew() {
+    if (!username) {
+      toast.error("Load a GitHub profile first");
+      return;
+    }
+    const name = designName.trim() || `${username} — ${config.theme_id}`;
+    setSaving(true);
+    try {
+      const saved = await createDesign({
+        github_username: username,
+        name,
+        theme_id: config.theme_id,
+        visualization_type: config.visualization_type,
+        config,
+      });
+      setDesigns((prev) => [saved, ...prev]);
+      setActiveDesignId(saved.public_id);
+      setDesignName(saved.name);
+      toast.success(`Saved "${saved.name}"`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save design");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateActive() {
+    if (!activeDesignId) return;
+    setSaving(true);
+    try {
+      const updated = await updateDesign(activeDesignId, {
+        name: designName.trim() || undefined,
+        theme_id: config.theme_id,
+        visualization_type: config.visualization_type,
+        config,
+      });
+      setDesigns((prev) =>
+        prev.map((d) => (d.public_id === updated.public_id ? updated : d))
+      );
+      toast.success(`Updated "${updated.name}"`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update design");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(d: SavedDesign) {
+    try {
+      await deleteDesign(d.public_id);
+      setDesigns((prev) => prev.filter((item) => item.public_id !== d.public_id));
+      if (activeDesignId === d.public_id) {
+        setActiveDesignId(null);
+      }
+      toast.success(`Deleted "${d.name}"`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to delete design");
+    }
+  }
+
+  function handleSelectDesign(d: SavedDesign) {
+    setActiveDesignId(d.public_id);
+    setDesignName(d.name);
+    onLoadDesign(d);
+    toast.success(`Loaded "${d.name}"`);
+  }
 
   function toggleSection(key: SectionKey) {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -134,6 +241,7 @@ export function ExportSidebar({
         {(
           [
             ["actions", Share2, "Export actions"],
+            ["designs", Bookmark, "Saved designs"],
             ["markdown", Code2, "Markdown snippet"],
             ["url", Link2, "Public SVG URL"],
           ] as const
@@ -219,6 +327,100 @@ export function ExportSidebar({
                 .md
               </span>
             </Button>
+          </div>
+        </PanelSection>
+
+        {/* Saved designs CRUD */}
+        <PanelSection
+          title="Saved Designs"
+          icon={Bookmark}
+          open={openSections.designs}
+          onToggle={() => toggleSection("designs")}
+        >
+          <div className="space-y-2.5">
+            <div className="flex gap-1.5">
+              <Input
+                value={designName}
+                onChange={(e) => setDesignName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleSaveNew()}
+                placeholder="Design name…"
+                className="h-8 rounded-lg border-border/60 bg-secondary/40 text-xs"
+              />
+              <Button
+                size="icon"
+                className="h-8 w-8 shrink-0 rounded-lg"
+                onClick={handleSaveNew}
+                disabled={saving || !username}
+                title="Save as new design"
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            </div>
+
+            {activeDesignId && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 w-full rounded-lg border-primary/40 bg-primary/10 text-xs text-primary hover:bg-primary/15"
+                onClick={handleUpdateActive}
+                disabled={saving}
+              >
+                Update selected design
+              </Button>
+            )}
+
+            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+              {designsLoading ? (
+                <div className="flex items-center justify-center py-3 text-xs text-muted-foreground">
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  Loading…
+                </div>
+              ) : designs.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border/60 px-2.5 py-3 text-center text-[11px] text-muted-foreground/80">
+                  No saved designs yet.
+                </p>
+              ) : (
+                designs.map((d) => {
+                  const isActive = d.public_id === activeDesignId;
+                  return (
+                    <div
+                      key={d.public_id}
+                      className={cn(
+                        "group flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition-colors",
+                        isActive
+                          ? "border-primary/50 bg-primary/10"
+                          : "border-border/50 bg-secondary/25 hover:border-border hover:bg-accent/50"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectDesign(d)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="truncate text-xs font-medium text-foreground">
+                          {d.name}
+                        </div>
+                        <div className="truncate text-[10px] text-muted-foreground">
+                          {d.theme_id} · {d.visualization_type}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(d)}
+                        title="Delete design"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-red-500/15 hover:text-red-400 transition-colors"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </PanelSection>
 

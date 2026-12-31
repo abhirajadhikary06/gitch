@@ -119,3 +119,69 @@ export function publicSvgUrl(
   const q = new URLSearchParams({ theme, type, ...extra });
   return `${API_URL}/heatmap/${encodeURIComponent(username)}.svg?${q}`;
 }
+
+export type SavedDesign = {
+  id: number;
+  public_id: string;
+  github_username: string;
+  name: string;
+  description?: string | null;
+  theme_id: string;
+  visualization_type: string;
+  config: Partial<DesignConfig>;
+  is_public: boolean;
+  view_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+  embed_url: string;
+};
+
+export async function fetchDesigns(username?: string): Promise<SavedDesign[]> {
+  const q = username ? `?username=${encodeURIComponent(username)}` : "";
+  const data = await request<{ designs: SavedDesign[] }>(`/api/v1/designs${q}`);
+  return data.designs;
+}
+
+export async function createDesign(payload: {
+  github_username: string;
+  name: string;
+  description?: string;
+  theme_id: string;
+  visualization_type: string;
+  config: DesignConfig;
+  is_public?: boolean;
+}): Promise<SavedDesign> {
+  const data = await request<{ design: SavedDesign }>("/api/v1/designs", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data.design;
+}
+
+export async function updateDesign(
+  publicId: string,
+  payload: Partial<{
+    name: string;
+    description: string;
+    theme_id: string;
+    visualization_type: string;
+    config: DesignConfig;
+    is_public: boolean;
+  }>
+): Promise<SavedDesign> {
+  const data = await request<{ design: SavedDesign }>(
+    `/api/v1/designs/${encodeURIComponent(publicId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.design;
+}
+
+export async function deleteDesign(publicId: string): Promise<void> {
+  await request<{ ok: boolean }>(
+    `/api/v1/designs/${encodeURIComponent(publicId)}`,
+    { method: "DELETE" }
+  );
+}

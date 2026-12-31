@@ -29,6 +29,7 @@ import {
   generateSvg,
   getMarkdownSnippet,
   publicSvgUrl,
+  type SavedDesign,
   type ThemeMeta,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -132,6 +133,17 @@ export default function StudioPage() {
       toast.error(msg);
     } finally {
       setLoading(false);
+    }
+  }
+
+  function handleLoadDesign(design: SavedDesign) {
+    updateConfig({
+      ...(design.config || {}),
+      theme_id: design.theme_id,
+      visualization_type: design.visualization_type,
+    });
+    if (design.github_username && design.github_username !== contributions?.username) {
+      handleFetch(false, design.github_username);
     }
   }
 
@@ -418,8 +430,10 @@ export default function StudioPage() {
         <ExportSidebar
           svg={svg}
           username={contributions?.username}
+          config={config}
           markdown={markdown}
           embedUrl={embedUrl}
+          onLoadDesign={handleLoadDesign}
         />
       </div>
     </div>
