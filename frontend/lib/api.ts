@@ -149,6 +149,15 @@ export function publicSvgUrl(
   return `${API_URL}/heatmap/${encodeURIComponent(username)}.svg?${q}`;
 }
 
+export function publicBadgeUrl(
+  username: string,
+  kind: "rank" | "streak" | "peak" | "weekend" | "consistency" | "total" = "rank",
+  theme = "classic"
+): string {
+  const q = new URLSearchParams({ kind, theme });
+  return `${API_URL}/heatmap/${encodeURIComponent(username)}/badge.svg?${q}`;
+}
+
 export type SavedDesign = {
   id: number;
   public_id: string;

@@ -3596,3 +3596,64 @@ def generate_heatmap_svg(
 
     renderer = RENDERERS.get(visualization_type, render_calendar_svg)
     return renderer(days, theme, options)
+
+
+def generate_badge_svg(
+    stats: dict[str, Any],
+    kind: str = "rank",
+    theme_id: str = "classic",
+    theme_overrides: dict[str, Any] | None = None,
+) -> str:
+    """Render a compact standalone theme-matched achievement badge SVG.
+
+    Supported `kind` values: rank | streak | peak | weekend | consistency | total
+    """
+    theme = merge_theme_overrides(get_theme(theme_id), theme_overrides)
+    bg = sanitize_color(theme.get("bg", "#0d1117"))
+    empty = sanitize_color(theme.get("empty", "#161b22"))
+    border = sanitize_color(theme.get("border", "#30363d"))
+    accent = sanitize_color(theme.get("accent", "#39d353"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    font = theme.get("font_family", "sans-serif")
+
+    peak_count = (stats.get("peak_day") or {}).get("count", 0)
+    weekend_pct = round(float(stats.get("weekend_ratio", 0.0)) * 100)
+
+    badge_map: dict[str, tuple[str, str, str]] = {
+        "rank": (stats.get("rank_icon", "wand"), "RANK", f"{stats.get('rank_name', 'Lurker')} Lv.{stats.get('level', 1)}"),
+        "streak": ("flame", "STREAK", f"{stats.get('longest_streak', 0)}d best"),
+        "peak": ("zap", "PEAK DAY", f"{peak_count:,}"),
+        "weekend": ("calendar", "WEEKEND", f"{weekend_pct}% warrior" if weekend_pct >= 25 else f"{weekend_pct}%"),
+        "consistency": ("trophy", "ACTIVE", f"{stats.get('consistency_pct', 0)}%"),
+        "total": ("code", "COMMITS", f"{stats.get('total', 0):,}"),
+    }
+    icon_name, label, value = badge_map.get(kind.lower(), badge_map["rank"])
+
+    h = 28.0
+    left_w = max(68.0, 28.0 + len(label) * 6.2)
+    right_w = max(56.0, 20.0 + len(value) * 6.5)
+    total_w = int(round(left_w + right_w))
+
+    defs = (
+        '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@600;700&amp;display=swap\');</style>'
+        f'<clipPath id="badgeClip"><rect width="{total_w}" height="{h:.0f}" rx="8"/></clipPath>'
+    )
+    stroke_attr = f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{h:.0f}" '
+        f'viewBox="0 0 {total_w} {h:.0f}" role="img" aria-label="{esc(label)}: {esc(value)}">',
+        f"<title>{esc(label)}: {esc(value)}</title>",
+        f"<defs>{defs}</defs>",
+        f'<g clip-path="url(#badgeClip)">',
+        f'<rect x="0" y="0" width="{left_w:.1f}" height="{h:.0f}" fill="{esc(empty)}"/>',
+        f'<rect x="{left_w:.1f}" y="0" width="{right_w:.1f}" height="{h:.0f}" fill="{esc(accent)}" fill-opacity="0.22"/>',
+        _svg_icon(icon_name, 8.5, (h - 12) / 2.0, 12, accent),
+        text(label, 25.0, 17.5, muted, 9.5, font, weight="700", extra='letter-spacing="0.6"'),
+        text(value, left_w + right_w / 2.0, 17.5, text_color, 10.5, font, anchor="middle", weight="700"),
+        "</g>",
+        f'<rect x="0.5" y="0.5" width="{total_w - 1}" height="{h - 1:.0f}" rx="8" fill="none" {stroke_attr}/>',
+        "</svg>",
+    ]
+    return "\n".join(parts)

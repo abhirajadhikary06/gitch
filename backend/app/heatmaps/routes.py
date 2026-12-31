@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 from flask import Blueprint, request, jsonify, Response, make_response
 from app.extensions import rate_limit
-from app.heatmaps.engine import generate_heatmap_svg, compute_stats
+from app.heatmaps.engine import generate_heatmap_svg, generate_badge_svg, compute_stats
 from app.contributions.services import ContributionService
 from app.github.client import GitHubAPIError
 from app.themes.presets import get_theme, list_themes
@@ -222,3 +222,38 @@ def public_png(username: str):
         return resp
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@public_bp.get("/<username>/badge.svg")
+@rate_limit("120 per minute")
+def public_badge_svg(username: str):
+    """Standalone theme-matched achievement badge SVG for GitHub READMEs."""
+    kind = request.args.get("kind", "rank")
+    theme_id = request.args.get("theme", "classic")
+    years = max(1, min(request.args.get("years", 1, type=int), 5))
+    overrides = _parse_overrides(request.args)
+
+    try:
+        svc = ContributionService()
+        data = svc.fetch_and_cache(username, years=years)
+        stats = compute_stats(data["days"])
+        svg = generate_badge_svg(
+            stats=stats,
+            kind=kind,
+            theme_id=theme_id,
+            theme_overrides=overrides,
+        )
+        resp = make_response(svg)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+    except Exception as e:
+        err_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="28">'
+            f'<rect width="220" height="28" rx="8" fill="#161b22"/>'
+            f'<text x="12" y="18" fill="#f85149" font-family="sans-serif" font-size="11">gitch badge error</text></svg>'
+        )
+        resp = make_response(err_svg, 500)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        return resp
