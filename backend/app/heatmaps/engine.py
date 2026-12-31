@@ -229,18 +229,19 @@ def render_calendar_svg(
         f'{(" for " + esc(username)) if username else ""}">'
     )
     parts.append(f"<title>{esc(title or f'Contribution heatmap — {total_contribs} contributions')}</title>")
+    # Build a single <defs> block with font + optional glow filter
+    defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+    if show_glow:
+        defs_inner += (
+            f'<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">'
+            f'<feGaussianBlur stdDeviation="{glow_blur}" result="blur"/>'
+            f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
+            f'</filter>'
+        )
+    parts.append(f'<defs>{defs_inner}</defs>')
 
     # Background
     parts.append(rect(0, 0, w, h, bg, 0))
-
-    # Optional glow filter
-    if show_glow:
-        parts.append(
-            f'<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%">'
-            f'<feGaussianBlur stdDeviation="{glow_blur}" result="blur"/>'
-            f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
-            f"</filter></defs>"
-        )
 
     # Weekday labels
     if show_weekday:
@@ -490,8 +491,140 @@ def render_timeline_svg(
     theme: dict[str, Any],
     options: dict[str, Any],
 ) -> str:
-    """Horizontal timeline of daily intensity."""
-    return render_bars_svg(days, theme, {**options, "cell_size": options.get("cell_size", 3)})
+    """Smooth line chart of daily contribution counts over time."""
+    from calendar import month_abbr as _month_abbr
+
+    width = int(options.get("width", 800))
+    height = int(options.get("height", 160))
+    pad_left = 36
+    pad_right = 16
+    pad_top = 16
+    pad_bottom = 32
+
+    bg = sanitize_color(theme.get("bg", "#0d1117"))
+    levels = [sanitize_color(c) for c in theme.get("levels", ["#0e4429", "#006d32", "#26a641", "#39d353"])]
+    accent = sanitize_color(theme.get("accent", levels[-1] if levels else "#39d353"))
+    empty = sanitize_color(theme.get("empty", "#161b22"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    font = theme.get("font_family", "sans-serif")
+    font_size = float(theme.get("font_size", 11))
+    show_total = options.get("show_total", True)
+    show_glow = bool(theme.get("show_glow", False))
+    glow_color = sanitize_color(theme.get("glow_color", accent))
+
+    # Sort days
+    sorted_days = sorted(days, key=lambda d: d["date"])
+    if not sorted_days:
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">'
+            f'{rect(0, 0, width, height, bg)}</svg>'
+        )
+
+    counts = [d.get("count", 0) for d in sorted_days]
+    max_count = max(counts) if counts else 1
+    max_count = max(max_count, 1)
+    total = sum(counts)
+    n = len(sorted_days)
+
+    chart_w = width - pad_left - pad_right
+    chart_h = height - pad_top - pad_bottom
+
+    def px(i: int) -> float:
+        return pad_left + (i / (n - 1)) * chart_w if n > 1 else pad_left
+
+    def py(v: int) -> float:
+        return pad_top + chart_h - (v / max_count) * chart_h
+
+    parts: list[str] = []
+    parts.append(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="Contribution timeline">'
+    )
+    parts.append(f"<title>Contribution timeline — {total:,} contributions</title>")
+
+    # Single <defs>: font + optional glow filter
+    tl_defs = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+    if show_glow:
+        tl_defs += (
+            '<filter id="glow" x="-20%" y="-20%" width="140%" height="140%">'
+            '<feGaussianBlur stdDeviation="2.5" result="blur"/>'
+            '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
+            '</filter>'
+        )
+    parts.append(f'<defs>{tl_defs}</defs>')
+
+    parts.append(rect(0, 0, width, height, bg, 0))
+
+    # Horizontal grid lines (3 levels)
+    for frac in [0.25, 0.5, 0.75, 1.0]:
+        gy = pad_top + chart_h - frac * chart_h
+        parts.append(
+            f'<line x1="{pad_left:.1f}" y1="{gy:.1f}" x2="{pad_left + chart_w:.1f}" y2="{gy:.1f}" '
+            f'stroke="{muted}" stroke-opacity="0.15" stroke-width="1"/>'
+        )
+        label_val = int(frac * max_count)
+        parts.append(text(str(label_val), pad_left - 4, gy + 4, muted, font_size - 1, font, anchor="end"))
+
+    # Month labels along x-axis
+    last_month = None
+    for i, d in enumerate(sorted_days):
+        try:
+            dt = date.fromisoformat(d["date"])
+        except Exception:
+            continue
+        if dt.month != last_month and dt.day <= 7:
+            last_month = dt.month
+            lx = px(i)
+            parts.append(text(_month_abbr[dt.month], lx, height - pad_bottom + 14, muted, font_size - 1, font, anchor="middle"))
+
+    # Filled area under curve
+    if n > 1:
+        area_pts = [f"{px(0):.1f},{py(0):.1f}"]
+        for i in range(1, n):
+            area_pts.append(f"{px(i):.1f},{py(counts[i]):.1f}")
+        area_pts.append(f"{px(n - 1):.1f},{pad_top + chart_h:.1f}")
+        area_pts.append(f"{pad_left:.1f},{pad_top + chart_h:.1f}")
+        area_path = "M " + " L ".join(area_pts) + " Z"
+        parts.append(
+            f'<path d="{area_path}" fill="{accent}" fill-opacity="0.12"/>'
+        )
+
+    # Smooth line using cubic bezier
+    if n == 1:
+        cx0, cy0 = px(0), py(counts[0])
+        parts.append(f'<circle cx="{cx0:.1f}" cy="{cy0:.1f}" r="3" fill="{accent}"/>')
+    else:
+        # Build smooth polyline path with cardinal spline approximation
+        path_parts = [f"M {px(0):.1f},{py(counts[0]):.1f}"]
+        for i in range(1, n):
+            x0, y0 = px(i - 1), py(counts[i - 1])
+            x1, y1 = px(i), py(counts[i])
+            cpx = (x0 + x1) / 2
+            path_parts.append(f"C {cpx:.1f},{y0:.1f} {cpx:.1f},{y1:.1f} {x1:.1f},{y1:.1f}")
+        line_path = " ".join(path_parts)
+        glow_attr = 'filter="url(#glow)"' if show_glow else ""
+        parts.append(
+            f'<path d="{line_path}" fill="none" stroke="{accent}" '
+            f'stroke-width="2" stroke-linejoin="round" stroke-linecap="round" {glow_attr}/>'
+        )
+
+    # Total label
+    if show_total:
+        parts.append(
+            text(f"{total:,} contributions", width - pad_right, height - pad_bottom + 14,
+                 text_color, font_size, font, anchor="end", weight="500")
+        )
+
+    # Baseline
+    base_y = pad_top + chart_h
+    parts.append(
+        f'<line x1="{pad_left:.1f}" y1="{base_y:.1f}" x2="{pad_left + chart_w:.1f}" y2="{base_y:.1f}" '
+        f'stroke="{muted}" stroke-opacity="0.3" stroke-width="1"/>'
+    )
+
+    parts.append("</svg>")
+    return "\n".join(parts)
 
 
 RENDERERS = {

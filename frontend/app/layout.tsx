@@ -1,6 +1,19 @@
 import type { Metadata } from "next";
+import { Nunito, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Gitch — Your contributions. Your colors. Your style.",
@@ -18,8 +31,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen antialiased">
+    <html lang="en" className={`dark ${nunito.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen font-sans antialiased">
         {children}
         <Toaster theme="dark" position="bottom-right" richColors />
       </body>
