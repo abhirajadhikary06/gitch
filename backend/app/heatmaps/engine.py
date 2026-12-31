@@ -2928,11 +2928,14 @@ def render_circular_svg(
     theme: dict[str, Any],
     options: dict[str, Any],
 ) -> str:
-    """Radial / circular contribution ring (year as circle)."""
+    """UI-rich radial contribution ring card with month ticks, inner progress arc & stat strip."""
     import math
 
-    size = int(options.get("size", 220))
+    stats: dict[str, Any] = options.get("stats") or compute_stats(days)
+    width = int(options.get("width", 340))
+    height = int(options.get("height", 392))
     bg = sanitize_color(theme.get("bg", "#0d1117"))
+    border = sanitize_color(theme.get("border", "#30363d"))
     empty = sanitize_color(theme.get("empty", "#161b22"))
     levels = [sanitize_color(c) for c in theme.get("levels", [])]
     palette = [empty] + levels[:4]
@@ -2941,48 +2944,178 @@ def render_circular_svg(
     text_color = sanitize_color(theme.get("text", "#e6edf3"))
     muted = sanitize_color(theme.get("text_muted", "#7d8590"))
     font = theme.get("font_family", "sans-serif")
-    accent = sanitize_color(theme.get("accent", "#39d353"))
+    accent = sanitize_color(theme.get("accent", palette[4]))
+    show_year = options.get("show_year", False)
 
-    n = len(days) or 1
-    cx, cy = size / 2, size / 2
-    outer_r = size / 2 - 12
-    inner_r = outer_r * 0.55
-    band = outer_r - inner_r
+    sorted_days = sorted(days, key=lambda d: d["date"]) if days else []
+    n = len(sorted_days) or 1
+    total = sum(d.get("count", 0) for d in sorted_days)
+    consistency = float(stats.get("consistency_pct", 0.0))
+    peak_count = stats["peak_day"]["count"] if stats.get("peak_day") else 0
+    longest_streak = stats.get("longest_streak", 0)
+    active_days = stats.get("active_days", 0)
+
+    year_label = ""
+    if sorted_days:
+        try:
+            y0 = date.fromisoformat(sorted_days[0]["date"]).year
+            y1 = date.fromisoformat(sorted_days[-1]["date"]).year
+            year_label = str(y0) if y0 == y1 else f"{y0}–{y1}"
+        except Exception:
+            pass
+
+    cx = width / 2.0
+    cy = 186.0
+    base_inner_r = 82.0
+    base_outer_r = 104.0
+    max_extra_r = 18.0
+    label_r = base_outer_r + max_extra_r + 16.0
+    ring_r = 69.0
+
+    circ_defs = (
+        '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&amp;display=swap\');</style>'
+        f'<radialGradient id="circAura" cx="50%" cy="50%" r="50%">'
+        f'<stop offset="0%" stop-color="{esc(accent)}" stop-opacity="0.16"/>'
+        f'<stop offset="70%" stop-color="{esc(accent)}" stop-opacity="0.04"/>'
+        f'<stop offset="100%" stop-color="{esc(accent)}" stop-opacity="0"/>'
+        f'</radialGradient>'
+        f'<filter id="circGlow" x="-30%" y="-30%" width="160%" height="160%">'
+        f'<feGaussianBlur stdDeviation="2.5" result="blur"/>'
+        f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
+        f'</filter>'
+    )
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
-        f'viewBox="0 0 {size} {size}" role="img">',
-        rect(0, 0, size, size, bg, 16),
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="Circular contribution ring">',
+        f"<title>Circular contributions — {total:,} total</title>",
+        f"<defs>{circ_defs}</defs>",
+        rect(0, 0, width, height, bg, 16, extra=f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""),
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="142" fill="url(#circAura)"/>',
     ]
 
-    total = sum(d.get("count", 0) for d in days)
-    for i, d in enumerate(days):
-        level = int(d.get("level", 0))
-        fill = palette[max(0, min(4, level))]
-        start_a = (i / n) * 2 * math.pi - math.pi / 2
-        end_a = ((i + 1) / n) * 2 * math.pi - math.pi / 2
-        # approximate with arc path
+    # Top header caption
+    header_text = f"ACTIVITY RING · {year_label}" if (show_year and year_label) else "ACTIVITY RING"
+    parts.append(
+        text(header_text, cx, 26, muted, 9.5, font, anchor="middle", weight="700", extra='letter-spacing="1.2"')
+    )
+
+    # Subtle outer guide circle
+    parts.append(
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{base_outer_r + max_extra_r + 3:.1f}" '
+        f'fill="none" stroke="{esc(muted)}" stroke-opacity="0.14" stroke-dasharray="2,4" stroke-width="1"/>'
+    )
+
+    # Radial wedges (grouped cleanly into weekly spokes when dataset > 100 days so it looks crisp!)
+    if n > 100:
+        groups: list[tuple[int, int, str]] = []
+        chunk = max(1, round(n / 72))
+        for start in range(0, n, chunk):
+            slice_days = sorted_days[start:start + chunk]
+            s_sum = sum(d.get("count", 0) for d in slice_days)
+            s_max_lvl = max(int(d.get("level", 0)) for d in slice_days)
+            groups.append((s_sum, s_max_lvl, slice_days[0]["date"]))
+    else:
+        groups = [(d.get("count", 0), int(d.get("level", 0)), d["date"]) for d in sorted_days]
+
+    m = len(groups) or 1
+    max_g = max((g[0] for g in groups), default=1) or 1
+    gap_rad = (2 * math.pi / m) * 0.24
+
+    for i, (g_sum, g_lvl, _) in enumerate(groups):
+        fill = palette[max(0, min(4, g_lvl))]
+        start_a = (i / m) * 2 * math.pi - math.pi / 2 + gap_rad / 2
+        end_a = ((i + 1) / m) * 2 * math.pi - math.pi / 2 - gap_rad / 2
+        if end_a <= start_a:
+            end_a = start_a + 0.01
+        outer_r = base_outer_r + (g_sum / max_g) * max_extra_r if g_sum > 0 else base_outer_r - 8.0
         large = 1 if (end_a - start_a) > math.pi else 0
         x1 = cx + outer_r * math.cos(start_a)
         y1 = cy + outer_r * math.sin(start_a)
         x2 = cx + outer_r * math.cos(end_a)
         y2 = cy + outer_r * math.sin(end_a)
-        xi1 = cx + inner_r * math.cos(end_a)
-        yi1 = cy + inner_r * math.sin(end_a)
-        xi2 = cx + inner_r * math.cos(start_a)
-        yi2 = cy + inner_r * math.sin(start_a)
+        xi1 = cx + base_inner_r * math.cos(end_a)
+        yi1 = cy + base_inner_r * math.sin(end_a)
+        xi2 = cx + base_inner_r * math.cos(start_a)
+        yi2 = cy + base_inner_r * math.sin(start_a)
         path = (
             f"M {x1:.2f} {y1:.2f} A {outer_r:.2f} {outer_r:.2f} 0 {large} 1 {x2:.2f} {y2:.2f} "
-            f"L {xi1:.2f} {yi1:.2f} A {inner_r:.2f} {inner_r:.2f} 0 {large} 0 {xi2:.2f} {yi2:.2f} Z"
+            f"L {xi1:.2f} {yi1:.2f} A {base_inner_r:.2f} {base_inner_r:.2f} 0 {large} 0 {xi2:.2f} {yi2:.2f} Z"
         )
-        parts.append(f'<path d="{path}" fill="{esc(fill)}"/>')
+        glow_attr = 'filter="url(#circGlow)"' if g_lvl >= 4 else ""
+        parts.append(f'<path d="{path}" fill="{esc(fill)}" {glow_attr}/>')
 
+    # Month labels around outer perimeter
+    if sorted_days:
+        last_month = None
+        placed_angles: list[float] = []
+        for i, d in enumerate(sorted_days):
+            try:
+                dt = date.fromisoformat(d["date"])
+            except Exception:
+                continue
+            if dt.month != last_month and dt.day <= 7:
+                ang = (i / n) * 2 * math.pi - math.pi / 2
+                if all(abs(ang - pa) > 0.36 for pa in placed_angles):
+                    last_month = dt.month
+                    placed_angles.append(ang)
+                    lx = cx + label_r * math.cos(ang)
+                    ly = cy + label_r * math.sin(ang) + 3
+                    parts.append(text(month_abbr[dt.month], lx, ly, muted, 8.5, font, anchor="middle", weight="600"))
+
+    # Inner consistency ring track + active arc
+    circumference = 2 * math.pi * ring_r
+    dash_len = circumference * max(0.0, min(1.0, consistency / 100.0))
     parts.append(
-        text(f"{total:,}", cx, cy - 4, text_color, 18, font, anchor="middle", weight="600")
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{ring_r:.1f}" '
+        f'fill="none" stroke="{esc(empty)}" stroke-width="4.5"/>'
+    )
+    if dash_len > 0:
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{ring_r:.1f}" '
+            f'fill="none" stroke="{esc(accent)}" stroke-width="4.5" stroke-linecap="round" '
+            f'stroke-dasharray="{dash_len:.2f} {circumference:.2f}" '
+            f'transform="rotate(-90 {cx:.1f} {cy:.1f})" filter="url(#circGlow)"/>'
+        )
+
+    # Center HUD: total + subtitle + consistency pill
+    parts.append(
+        text(f"{total:,}", cx, cy - 2, text_color, 26, font, anchor="middle", weight="700")
     )
     parts.append(
         text("contributions", cx, cy + 14, muted, 10, font, anchor="middle")
     )
+    pill_w = 78.0
+    parts.append(rect(cx - pill_w / 2, cy + 24, pill_w, 17, accent, 8.5, extra='fill-opacity="0.16"'))
+    parts.append(
+        text(f"{consistency:.0f}% active", cx, cy + 35.8, accent, 9, font, anchor="middle", weight="700")
+    )
+
+    # Footer stat strip (3 neat columns)
+    strip_y = 336.0
+    strip_h = 40.0
+    strip_x = 18.0
+    strip_w = width - 36.0
+    parts.append(
+        rect(strip_x, strip_y, strip_w, strip_h, empty, 10, extra=f'stroke="{esc(border)}" stroke-opacity="0.6" stroke-width="0.8"' if border != "transparent" else "")
+    )
+    cols = [
+        ("STREAK", f"{longest_streak}d", accent),
+        ("PEAK", f"{peak_count:,}", text_color),
+        ("ACTIVE", f"{active_days}d", text_color),
+    ]
+    col_w = strip_w / 3.0
+    for idx, (lbl, val, val_color) in enumerate(cols):
+        ccx = strip_x + col_w * idx + col_w / 2.0
+        parts.append(text(lbl, ccx, strip_y + 15, muted, 8, font, anchor="middle", weight="700", extra='letter-spacing="0.8"'))
+        parts.append(text(val, ccx, strip_y + 30.5, val_color, 12, font, anchor="middle", weight="700"))
+        if idx > 0:
+            dx = strip_x + col_w * idx
+            parts.append(
+                f'<line x1="{dx:.1f}" y1="{strip_y + 8:.1f}" x2="{dx:.1f}" y2="{strip_y + strip_h - 8:.1f}" '
+                f'stroke="{esc(border)}" stroke-opacity="0.6" stroke-width="0.8"/>'
+            )
+
     parts.append("</svg>")
     return "\n".join(parts)
 
