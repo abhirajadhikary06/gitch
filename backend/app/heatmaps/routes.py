@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import io
 from flask import Blueprint, request, jsonify, Response, make_response
-from app.heatmaps.engine import generate_heatmap_svg
+from app.heatmaps.engine import generate_heatmap_svg, compute_stats
 from app.contributions.services import ContributionService
 from app.github.client import GitHubAPIError
 from app.themes.presets import get_theme, list_themes
@@ -92,6 +92,10 @@ def generate():
         return jsonify({"ok": False, "error": "days array is required"}), 400
 
     try:
+        from app.heatmaps.engine import normalize_calendar
+        norm_days = normalize_calendar(days)
+        stats = compute_stats(norm_days)
+        options["stats"] = stats
         svg = generate_heatmap_svg(
             contribution_days=days,
             theme_id=theme_id,
@@ -99,7 +103,7 @@ def generate():
             options=options,
             theme_overrides=overrides,
         )
-        return jsonify({"ok": True, "svg": svg})
+        return jsonify({"ok": True, "svg": svg, "stats": stats})
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -119,6 +123,10 @@ def preview(username: str):
     try:
         svc = ContributionService()
         data = svc.fetch_and_cache(username, years=years)
+        from app.heatmaps.engine import normalize_calendar
+        norm_days = normalize_calendar(data["days"])
+        stats = compute_stats(norm_days)
+        options["stats"] = stats
         svg = generate_heatmap_svg(
             contribution_days=data["days"],
             theme_id=theme_id,
@@ -129,6 +137,7 @@ def preview(username: str):
         return jsonify({
             "ok": True,
             "svg": svg,
+            "stats": stats,
             "meta": {
                 "username": data["username"],
                 "total_contributions": data["total_contributions"],
@@ -178,7 +187,7 @@ def public_svg(username: str):
         err_svg = (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40">'
             f'<text x="10" y="25" fill="#f85149" font-family="sans-serif" font-size="12">'
-            f'Gitch: {str(e)[:80]}</text></svg>'
+            f'gitch: {str(e)[:80]}</text></svg>'
         )
         status = 429 if e.rate_limited else 404
         resp = make_response(err_svg, status)
@@ -189,7 +198,7 @@ def public_svg(username: str):
         err_svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="40">'
             '<text x="10" y="25" fill="#f85149" font-family="sans-serif" font-size="12">'
-            "Gitch: unable to generate heatmap</text></svg>"
+            "gitch: unable to generate heatmap</text></svg>"
         )
         resp = make_response(err_svg, 500)
         resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"

@@ -16,7 +16,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { StudioSidebar } from "@/components/studio-sidebar";
 import { useStudioStore } from "@/lib/store";
 import {
   fetchContributions,
@@ -27,15 +27,6 @@ import {
   type ThemeMeta,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
-
-const VIZ_TYPES = [
-  { id: "calendar", label: "Calendar" },
-  { id: "compact", label: "Compact" },
-  { id: "pixel", label: "Pixel" },
-  { id: "bars", label: "Bars" },
-  { id: "circular", label: "Circular" },
-  { id: "timeline", label: "Timeline" },
-];
 
 export default function StudioPage() {
   const {
@@ -160,14 +151,14 @@ export default function StudioPage() {
     : "";
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="h-screen flex flex-col overflow-hidden">
       {/* Top bar */}
       <header className="border-b border-border/60 bg-card/40 backdrop-blur sticky top-0 z-40">
         <div className="flex items-center justify-between px-4 h-12 gap-4">
           <div className="flex items-center gap-3">
             <Link href="/" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
               <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Gitch</span>
+              <span className="hidden sm:inline">gitch</span>
             </Link>
             <div className="h-4 w-px bg-border" />
             <span className="text-sm font-medium">Studio</span>
@@ -202,130 +193,11 @@ export default function StudioPage() {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Left sidebar */}
-        <aside className="w-64 border-r border-border/60 bg-card/30 overflow-y-auto shrink-0 hidden md:block">
-          <div className="p-4 space-y-6">
-            {/* Themes */}
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Theme
-              </h3>
-              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                {themes.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => updateConfig({ theme_id: t.id })}
-                    className={cn(
-                      "w-full flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors",
-                      config.theme_id === t.id
-                        ? "bg-primary/15 text-primary"
-                        : "hover:bg-accent text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <div className="flex gap-0.5 shrink-0">
-                      {t.preview_colors.levels.slice(0, 4).map((c, i) => (
-                        <div key={i} className="h-3 w-3 rounded-sm" style={{ backgroundColor: c }} />
-                      ))}
-                    </div>
-                    <span className="truncate">{t.name}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {/* Visualization type */}
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Visualization
-              </h3>
-              <div className="grid grid-cols-2 gap-1.5">
-                {VIZ_TYPES.map((v) => (
-                  <button
-                    key={v.id}
-                    onClick={() => updateConfig({ visualization_type: v.id })}
-                    className={cn(
-                      "rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-                      config.visualization_type === v.id
-                        ? "bg-primary/15 text-primary"
-                        : "bg-secondary/50 text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {/* Grid settings */}
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Grid
-              </h3>
-              <div className="space-y-3">
-                <div>
-                  <Label className="text-xs text-muted-foreground">Cell size · {config.cell_size}px</Label>
-                  <input
-                    type="range"
-                    min={6}
-                    max={20}
-                    value={config.cell_size}
-                    onChange={(e) => updateConfig({ cell_size: Number(e.target.value) })}
-                    className="w-full accent-primary mt-1"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Gap · {config.cell_gap}px</Label>
-                  <input
-                    type="range"
-                    min={0}
-                    max={8}
-                    value={config.cell_gap}
-                    onChange={(e) => updateConfig({ cell_gap: Number(e.target.value) })}
-                    className="w-full accent-primary mt-1"
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">Radius · {config.cell_radius}px</Label>
-                  <input
-                    type="range"
-                    min={0}
-                    max={10}
-                    value={config.cell_radius}
-                    onChange={(e) => updateConfig({ cell_radius: Number(e.target.value) })}
-                    className="w-full accent-primary mt-1"
-                  />
-                </div>
-              </div>
-            </section>
-
-            {/* Display toggles */}
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Display
-              </h3>
-              <div className="space-y-2">
-                {(
-                  [
-                    ["show_month_labels", "Month labels"],
-                    ["show_weekday_labels", "Weekday labels"],
-                    ["show_legend", "Legend"],
-                    ["show_total", "Total count"],
-                    ["show_year", "Year"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label key={key} className="flex items-center justify-between text-sm cursor-pointer">
-                    <span className="text-muted-foreground">{label}</span>
-                    <input
-                      type="checkbox"
-                      checked={config[key]}
-                      onChange={(e) => updateConfig({ [key]: e.target.checked })}
-                      className="accent-primary h-3.5 w-3.5"
-                    />
-                  </label>
-                ))}
-              </div>
-            </section>
-          </div>
-        </aside>
+        <StudioSidebar
+          themes={themes}
+          config={config}
+          updateConfig={updateConfig}
+        />
 
         {/* Center preview */}
         <main className="flex-1 flex flex-col min-w-0 studio-grid">

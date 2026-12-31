@@ -9,9 +9,9 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl flex items-center justify-between px-6 h-14">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-sm font-bold">
-              G
+              g
             </span>
-            Gitch
+            gitch
           </div>
           <nav className="flex items-center gap-4 text-sm text-muted-foreground">
             <Link
@@ -41,7 +41,7 @@ export default function LandingPage() {
             </span>
           </h1>
           <p className="mt-6 text-lg text-muted-foreground max-w-xl mx-auto">
-            Gitch is a design studio for developer contribution visualizations.
+            gitch is a design studio for developer contribution visualizations.
             Customize themes, export SVG & PNG, and embed live heatmaps in your README.
           </p>
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">

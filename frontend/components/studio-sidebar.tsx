@@ -1,0 +1,381 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  BarChart3,
+  Calendar,
+  Check,
+  ChevronDown,
+  CircleDot,
+  Eye,
+  Grid2x2,
+  LayoutGrid,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  TrendingUp,
+} from "lucide-react";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import type { DesignConfig, ThemeMeta } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const VIZ_ITEMS = [
+  { id: "calendar", label: "Calendar", icon: Calendar },
+  { id: "compact", label: "Compact", icon: LayoutGrid },
+  { id: "pixel", label: "Pixel", icon: Grid2x2 },
+  { id: "bars", label: "Bars", icon: BarChart3 },
+  { id: "circular", label: "Circular", icon: CircleDot },
+  { id: "timeline", label: "Timeline", icon: TrendingUp },
+] as const;
+
+const DISPLAY_TOGGLES = [
+  { key: "show_month_labels", label: "Month labels" },
+  { key: "show_weekday_labels", label: "Weekday labels" },
+  { key: "show_legend", label: "Color legend" },
+  { key: "show_total", label: "Total count" },
+  { key: "show_year", label: "Year label" },
+] as const;
+
+const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };
+
+type SectionKey = "theme" | "viz" | "grid" | "display";
+
+interface StudioSidebarProps {
+  themes: ThemeMeta[];
+  config: DesignConfig;
+  updateConfig: (partial: Partial<DesignConfig>) => void;
+}
+
+function PanelSection({
+  title,
+  icon: Icon,
+  open,
+  onToggle,
+  action,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  open: boolean;
+  onToggle: () => void;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-background/40 overflow-hidden">
+      <div className="flex items-center justify-between px-3 py-2.5">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex flex-1 items-center gap-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <Icon className="h-3.5 w-3.5 text-primary/80" />
+          <span>{title}</span>
+          <ChevronDown
+            className={cn(
+              "ml-auto h-3.5 w-3.5 transition-transform duration-200",
+              !open && "-rotate-90"
+            )}
+          />
+        </button>
+        {action && <div className="ml-2">{action}</div>}
+      </div>
+      {open && <div className="px-3 pb-3 pt-0.5">{children}</div>}
+    </div>
+  );
+}
+
+export function StudioSidebar({
+  themes,
+  config,
+  updateConfig,
+}: StudioSidebarProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [search, setSearch] = useState("");
+  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
+    theme: true,
+    viz: true,
+    grid: true,
+    display: true,
+  });
+
+  const filteredThemes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return themes;
+    return themes.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+    );
+  }, [themes, search]);
+
+  const gridDirty =
+    config.cell_size !== DEFAULT_GRID.cell_size ||
+    config.cell_gap !== DEFAULT_GRID.cell_gap ||
+    config.cell_radius !== DEFAULT_GRID.cell_radius;
+
+  function toggleSection(key: SectionKey) {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  function jumpToSection(key: SectionKey) {
+    setCollapsed(false);
+    setOpenSections((prev) => ({ ...prev, [key]: true }));
+  }
+
+  if (collapsed) {
+    return (
+      <aside className="hidden md:flex w-12 shrink-0 flex-col items-center gap-2 border-r border-border/60 bg-card/40 py-3 transition-all duration-200">
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          title="Expand sidebar"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+        >
+          <PanelLeftOpen className="h-4 w-4" />
+        </button>
+        <div className="my-1 h-px w-6 bg-border/60" />
+        {(
+          [
+            ["theme", Palette, "Themes"],
+            ["viz", LayoutGrid, "Visualization"],
+            ["grid", SlidersHorizontal, "Grid"],
+            ["display", Eye, "Display"],
+          ] as const
+        ).map(([key, Icon, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => jumpToSection(key)}
+            title={label}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-primary/15 hover:text-primary transition-colors"
+          >
+            <Icon className="h-4 w-4" />
+          </button>
+        ))}
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-border/60 bg-card/30 backdrop-blur-sm transition-all duration-200">
+      {/* Sidebar header */}
+      <div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
+        <span className="text-sm font-semibold tracking-tight">Customize</span>
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          title="Collapse sidebar"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+        >
+          <PanelLeftClose className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Scrollable controls */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {/* Theme selector */}
+        <PanelSection
+          title="Theme"
+          icon={Palette}
+          open={openSections.theme}
+          onToggle={() => toggleSection("theme")}
+        >
+          <div className="relative mb-2.5">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search themes…"
+              className="h-8 w-full rounded-lg border border-border/60 bg-secondary/50 pl-8 pr-2.5 text-xs placeholder:text-muted-foreground/70 focus:border-primary/60 focus:outline-none focus:ring-1 focus:ring-primary/40"
+            />
+          </div>
+
+          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+            {filteredThemes.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                No matching themes
+              </p>
+            ) : (
+              filteredThemes.map((t) => {
+                const active = config.theme_id === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => updateConfig({ theme_id: t.id })}
+                    className={cn(
+                      "group w-full flex items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-all",
+                      active
+                        ? "border-primary/50 bg-primary/10 text-foreground shadow-sm"
+                        : "border-transparent bg-secondary/25 text-muted-foreground hover:border-border/60 hover:bg-accent/60 hover:text-foreground"
+                    )}
+                  >
+                    <div
+                      className="flex shrink-0 items-center gap-0.5 rounded-md p-1 border border-white/10"
+                      style={{ backgroundColor: t.preview_colors.bg }}
+                    >
+                      {t.preview_colors.levels.slice(0, 4).map((c, i) => (
+                        <span
+                          key={i}
+                          className="h-2.5 w-2.5 rounded-[3px]"
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium leading-tight">
+                        {t.name}
+                      </div>
+                      <div className="truncate text-[10px] capitalize text-muted-foreground/80">
+                        {t.category}
+                      </div>
+                    </div>
+                    {active && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </PanelSection>
+
+        {/* Visualization type */}
+        <PanelSection
+          title="Visualization"
+          icon={LayoutGrid}
+          open={openSections.viz}
+          onToggle={() => toggleSection("viz")}
+        >
+          <div className="grid grid-cols-2 gap-1.5">
+            {VIZ_ITEMS.map(({ id, label, icon: Icon }) => {
+              const active = config.visualization_type === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => updateConfig({ visualization_type: id })}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium transition-all",
+                    active
+                      ? "border-primary/50 bg-primary/15 text-primary shadow-sm"
+                      : "border-border/40 bg-secondary/35 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </PanelSection>
+
+        {/* Grid sliders */}
+        <PanelSection
+          title="Grid"
+          icon={SlidersHorizontal}
+          open={openSections.grid}
+          onToggle={() => toggleSection("grid")}
+          action={
+            gridDirty ? (
+              <button
+                type="button"
+                onClick={() => updateConfig(DEFAULT_GRID)}
+                title="Reset grid defaults"
+                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                Reset
+              </button>
+            ) : null
+          }
+        >
+          <div className="space-y-3.5">
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Cell size</span>
+                <span className="rounded-md bg-secondary/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                  {config.cell_size}px
+                </span>
+              </div>
+              <Slider
+                min={6}
+                max={20}
+                step={1}
+                value={[config.cell_size]}
+                onValueChange={([v]) => updateConfig({ cell_size: v })}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Gap</span>
+                <span className="rounded-md bg-secondary/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                  {config.cell_gap}px
+                </span>
+              </div>
+              <Slider
+                min={0}
+                max={8}
+                step={1}
+                value={[config.cell_gap]}
+                onValueChange={([v]) => updateConfig({ cell_gap: v })}
+              />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-xs">
+                <span className="text-muted-foreground">Corner radius</span>
+                <span className="rounded-md bg-secondary/80 px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+                  {config.cell_radius}px
+                </span>
+              </div>
+              <Slider
+                min={0}
+                max={10}
+                step={1}
+                value={[config.cell_radius]}
+                onValueChange={([v]) => updateConfig({ cell_radius: v })}
+              />
+            </div>
+          </div>
+        </PanelSection>
+
+        {/* Display toggles */}
+        <PanelSection
+          title="Display"
+          icon={Eye}
+          open={openSections.display}
+          onToggle={() => toggleSection("display")}
+        >
+          <div className="space-y-1">
+            {DISPLAY_TOGGLES.map(({ key, label }) => (
+              <div
+                key={key}
+                className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-secondary/40 transition-colors"
+              >
+                <label
+                  htmlFor={`toggle-${key}`}
+                  className="cursor-pointer text-xs text-muted-foreground select-none"
+                >
+                  {label}
+                </label>
+                <Switch
+                  id={`toggle-${key}`}
+                  checked={config[key]}
+                  onCheckedChange={(checked) => updateConfig({ [key]: checked })}
+                />
+              </div>
+            ))}
+          </div>
+        </PanelSection>
+      </div>
+    </aside>
+  );
+}

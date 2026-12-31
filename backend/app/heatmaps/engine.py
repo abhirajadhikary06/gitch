@@ -15,6 +15,272 @@ from app.utils.colors import sanitize_color, level_from_count
 
 
 # ---------------------------------------------------------------------------
+# Stats computation
+# ---------------------------------------------------------------------------
+
+# XP thresholds per rank (total contributions)
+_RANKS = [
+    (0,     "Lurker",      "ghost"),
+    (50,    "Dabbler",     "sprout"),
+    (200,   "Coder",       "code"),
+    (500,   "Contributor", "zap"),
+    (1000,  "Hacker",      "flame"),
+    (2500,  "Wizard",      "wand"),
+    (5000,  "Legend",      "trophy"),
+    (10000, "Mythic",      "gem"),
+]
+
+# Crisp 24x24 vector icon primitives (stroke-based, theme-colored)
+_SVG_ICONS: dict[str, str] = {
+    "ghost": (
+        '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5 '
+        'L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>'
+    ),
+    "sprout": (
+        '<path d="M7 20h10M10 20c5.5-2.5.8-6.4 3-10"/>'
+        '<path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 '
+        '2.8-.5 4.4 0 5.5.8z"/>'
+        '<path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>'
+    ),
+    "code": '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+    "zap": '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    "flame": (
+        '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 '
+        '2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+    ),
+    "wand": (
+        '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28'
+        'a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/>'
+        '<path d="m14 7 3 3M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4M11 3H9"/>'
+    ),
+    "trophy": (
+        '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16'
+        'M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22'
+        'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22'
+        'M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'
+    ),
+    "gem": (
+        '<path d="M6 3h12l4 6-10 13L2 9Z"/>'
+        '<path d="M11 3 8 9l4 13 4-13-3-6"/>'
+        '<path d="M2 9h20"/>'
+    ),
+    "calendar": (
+        '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>'
+        '<line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>'
+        '<line x1="3" y1="10" x2="21" y2="10"/>'
+    ),
+}
+
+
+def _svg_icon(name: str, x: float, y: float, size: float, color: str) -> str:
+    """Render an inline 24x24 vector icon scaled to `size` at (x, y)."""
+    body = _SVG_ICONS.get(name, _SVG_ICONS["zap"])
+    scale = size / 24.0
+    return (
+        f'<g transform="translate({x:.1f},{y:.1f}) scale({scale:.4f})" '
+        f'fill="none" stroke="{esc(color)}" stroke-width="2.2" '
+        f'stroke-linecap="round" stroke-linejoin="round">{body}</g>'
+    )
+
+
+def compute_stats(days: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute all gamified contribution stats from a normalised day list.
+
+    Returns a dict with:
+        total           – total contribution count
+        active_days     – days with count > 0
+        current_streak  – streak ending on most recent active day
+        longest_streak  – all-time longest streak
+        peak_day        – {date, count} of highest single day
+        weekend_ratio   – fraction of contributions that fell on Sat/Sun (0–1)
+        consistency_pct – active_days / total_days * 100
+        xp              – same as total (alias for display)
+        level           – numeric level (1-based bucket)
+        rank_name       – human rank label
+        rank_icon       – vector icon key for the rank
+        next_milestone  – next XP threshold (None if max rank)
+        xp_to_next      – contributions needed to reach next milestone
+    """
+    if not days:
+        return {
+            "total": 0, "active_days": 0, "current_streak": 0,
+            "longest_streak": 0, "peak_day": None, "weekend_ratio": 0.0,
+            "consistency_pct": 0.0, "xp": 0, "level": 1,
+            "rank_name": "Lurker", "rank_icon": "ghost",
+            "next_milestone": 50, "xp_to_next": 50,
+        }
+
+    sorted_days = sorted(days, key=lambda d: d["date"])
+    total = sum(d["count"] for d in sorted_days)
+    active_days = sum(1 for d in sorted_days if d["count"] > 0)
+    total_days = len(sorted_days)
+    consistency_pct = round(active_days / total_days * 100, 1) if total_days else 0.0
+
+    # Peak day
+    peak = max(sorted_days, key=lambda d: d["count"])
+    peak_day = {"date": peak["date"], "count": peak["count"]}
+
+    # Weekend ratio
+    weekend_contributions = 0
+    for d in sorted_days:
+        try:
+            dt = date.fromisoformat(d["date"])
+            if dt.weekday() >= 5:  # Sat=5, Sun=6
+                weekend_contributions += d["count"]
+        except Exception:
+            pass
+    weekend_ratio = round(weekend_contributions / total, 3) if total else 0.0
+
+    # Streaks — only count days with count > 0, consecutive calendar days
+    dates_with_activity = {
+        date.fromisoformat(d["date"])
+        for d in sorted_days if d["count"] > 0
+    }
+    all_dates = sorted(date.fromisoformat(d["date"]) for d in sorted_days)
+
+    longest_streak = current_streak = 0
+    run = 0
+    prev: date | None = None
+    for dt in sorted(dates_with_activity):
+        if prev is not None and (dt - prev).days == 1:
+            run += 1
+        else:
+            run = 1
+        longest_streak = max(longest_streak, run)
+        prev = dt
+
+    # Current streak: walk backward from last day in dataset
+    last_date = all_dates[-1] if all_dates else None
+    if last_date:
+        cursor = last_date
+        current_streak = 0
+        while cursor in dates_with_activity:
+            current_streak += 1
+            cursor -= timedelta(days=1)
+
+    # Rank / XP / level
+    rank_name, rank_icon, level = _RANKS[0][1], _RANKS[0][2], 1
+    next_milestone: int | None = _RANKS[1][0] if len(_RANKS) > 1 else None
+    for i, (threshold, name, icon) in enumerate(_RANKS):
+        if total >= threshold:
+            rank_name, rank_icon, level = name, icon, i + 1
+            next_milestone = _RANKS[i + 1][0] if i + 1 < len(_RANKS) else None
+
+    xp_to_next = (next_milestone - total) if next_milestone is not None else 0
+
+    return {
+        "total": total,
+        "active_days": active_days,
+        "current_streak": current_streak,
+        "longest_streak": longest_streak,
+        "peak_day": peak_day,
+        "weekend_ratio": weekend_ratio,
+        "consistency_pct": consistency_pct,
+        "xp": total,
+        "level": level,
+        "rank_name": rank_name,
+        "rank_icon": rank_icon,
+        "next_milestone": next_milestone,
+        "xp_to_next": xp_to_next,
+    }
+
+
+# ---------------------------------------------------------------------------
+# HUD rendering helper
+# ---------------------------------------------------------------------------
+
+def _render_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a compact gamified HUD strip.
+
+    Lays out rank badge + key stats in a single horizontal row.
+    Returns a list of SVG element strings to append.
+    """
+    bg = sanitize_color(theme.get("bg", "#0d1117"))
+    accent = sanitize_color(theme.get("accent", "#39d353"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+
+    parts: list[str] = []
+    fs = max(font_size - 1, 9.0)
+    lh = fs + 4  # line height
+    icon_size = max(fs + 0.5, 10.0)
+    badge_h = lh + 4
+    icon_y = y + (badge_h - icon_size) / 2
+    text_y = y + lh
+
+    # Rank badge pill
+    badge_text = f"{stats['rank_name']} Lv.{stats['level']}"
+    badge_w = max(96.0, 26.0 + len(badge_text) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{badge_w:.1f}" height="{badge_h:.1f}" '
+        f'rx="4" fill="{accent}" fill-opacity="0.18"/>'
+    )
+    parts.append(_svg_icon(stats["rank_icon"], x + 7, icon_y, icon_size, accent))
+    parts.append(
+        f'<text x="{x + 7 + icon_size + 5:.1f}" y="{text_y:.1f}" '
+        f'fill="{accent}" font-size="{fs}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(badge_text)}</text>'
+    )
+
+    # Stat pills: streak · consistency · peak
+    stats_items = [
+        ("flame", f"{stats['current_streak']}d streak", stats['current_streak'] >= 7),
+        ("calendar", f"{stats['consistency_pct']}% active", stats['consistency_pct'] >= 50),
+        ("zap", f"peak {stats['peak_day']['count']}" if stats.get('peak_day') else "", False),
+    ]
+    sx = x + badge_w + 14
+    for icon_name, label, highlight in stats_items:
+        if not label:
+            continue
+        fill_color = accent if highlight else muted
+        parts.append(_svg_icon(icon_name, sx, icon_y, icon_size, fill_color))
+        parts.append(
+            f'<text x="{sx + icon_size + 4:.1f}" y="{text_y:.1f}" '
+            f'fill="{fill_color}" font-size="{fs}" font-family="{esc(font)}">'
+            f'{esc(label)}</text>'
+        )
+        sx += icon_size + 4 + len(label) * (fs * 0.54) + 14
+
+    # XP progress bar (right-aligned)
+    if stats.get("next_milestone"):
+        bar_w = min(120.0, width * 0.18)
+        bar_x = x + width - bar_w
+        bar_y = y + 2
+        bar_h = lh
+        progress = max(0.0, min(1.0, 1 - stats["xp_to_next"] / stats["next_milestone"]))
+        parts.append(
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+            f'rx="3" fill="{muted}" fill-opacity="0.2"/>'
+        )
+        parts.append(
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+            f'rx="3" fill="{accent}" fill-opacity="0.7"/>'
+        )
+        parts.append(
+            f'<text x="{bar_x + bar_w / 2:.1f}" y="{bar_y + bar_h - 2:.1f}" '
+            f'fill="{text_color}" font-size="{fs - 1}" font-family="{esc(font)}" text-anchor="middle">'
+            f'{esc(str(stats["xp_to_next"]))} to {esc(stats["rank_name"] if not stats["xp_to_next"] else _next_rank_name(stats["level"]))}'
+            f'</text>'
+        )
+
+    return parts
+
+
+def _next_rank_name(current_level: int) -> str:
+    if current_level < len(_RANKS):
+        return _RANKS[current_level][1]
+    return _RANKS[-1][1]
+
+
+# ---------------------------------------------------------------------------
 # Data helpers
 # ---------------------------------------------------------------------------
 
@@ -188,6 +454,8 @@ def render_calendar_svg(
     orientation = options.get("orientation", "horizontal")
     title = options.get("title") or ""
     username = options.get("username") or ""
+    stats: dict[str, Any] = options.get("stats") or compute_stats(days)
+    show_hud = options.get("show_hud", True)
 
     bg = sanitize_color(theme.get("bg", "#0d1117"))
     empty = sanitize_color(theme.get("empty", "#161b22"))
@@ -210,6 +478,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
+    hud_height = 28 if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -222,7 +491,7 @@ def render_calendar_svg(
             pass
 
     parts: list[str] = []
-    w, h = layout["total_w"], layout["total_h"]
+    w, h = layout["total_w"], layout["total_h"] + hud_height
     parts.append(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
         f'viewBox="0 0 {w} {h}" role="img" aria-label="GitHub contribution heatmap'
@@ -329,6 +598,19 @@ def render_calendar_svg(
         if show_year and year_label:
             label = f"{label} in {year_label}"
         parts.append(text(label, total_x, footer_y, text_color, font_size, font, anchor="end", weight="500"))
+
+    # Gamified HUD strip
+    if show_hud and stats:
+        hud_y = layout["total_h"] + 4
+        parts.extend(_render_hud(
+            stats=stats,
+            x=float(layout["pad_left"]),
+            y=hud_y,
+            width=float(w - layout["pad_left"] - layout["pad_right"]),
+            theme=theme,
+            font=font,
+            font_size=font_size,
+        ))
 
     parts.append("</svg>")
     return "\n".join(parts)
@@ -691,6 +973,10 @@ def generate_heatmap_svg(
     days = normalize_calendar(contribution_days)
     theme = get_theme(theme_id)
     theme = merge_theme_overrides(theme, theme_overrides)
+
+    # Compute stats once and inject into options so every renderer can use them
+    if "stats" not in options:
+        options["stats"] = compute_stats(days)
 
     renderer = RENDERERS.get(visualization_type, render_calendar_svg)
     return renderer(days, theme, options)

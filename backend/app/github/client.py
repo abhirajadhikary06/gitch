@@ -77,7 +77,7 @@ class GitHubClient:
         h = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "User-Agent": "Gitch/1.0 (GitHub Contribution Heatmap Studio)",
+            "User-Agent": "gitch/1.0 (GitHub Contribution Heatmap Studio)",
         }
         if self.token:
             h["Authorization"] = f"Bearer {self.token}"

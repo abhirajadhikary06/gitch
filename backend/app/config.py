@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     github_graphql_url: str = "https://api.github.com/graphql"
 
     # App
-    app_name: str = "Gitch"
+    app_name: str = "gitch"
     app_url: str = "http://localhost:5000"
     frontend_url: str = "http://localhost:3000"
     public_svg_base_url: str = "http://localhost:5000/heatmap"

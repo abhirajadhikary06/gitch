@@ -16,11 +16,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Gitch — Your contributions. Your colors. Your style.",
+  title: "gitch — Your contributions. Your colors. Your style.",
   description:
     "Transform your GitHub contribution graph into beautiful, personalized heatmaps. Export SVG, PNG, and embed in your README.",
   openGraph: {
-    title: "Gitch",
+    title: "gitch",
     description: "Custom GitHub contribution heatmap studio",
   },
 };
