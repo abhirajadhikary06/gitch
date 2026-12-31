@@ -66,6 +66,25 @@ export default function StudioPage() {
       .catch(() => toast.error("Failed to load themes"));
   }, []);
 
+  // Honor ?user=, ?theme=, and ?type= deep links from /gallery & /design/[public_id]
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const paramUser = params.get("user")?.trim().replace(/^@/, "");
+    const paramTheme = params.get("theme")?.trim();
+    const paramType = params.get("type")?.trim();
+    if (paramTheme || paramType) {
+      updateConfig({
+        ...(paramTheme ? { theme_id: paramTheme } : {}),
+        ...(paramType ? { visualization_type: paramType } : {}),
+      });
+    }
+    if (paramUser) {
+      handleFetch(false, paramUser);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Regenerate SVG when config or contributions change
   const regenerate = useCallback(async () => {
     if (!contributions?.days?.length) return;

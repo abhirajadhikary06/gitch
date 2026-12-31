@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Award,
   Bookmark,
   Check,
   ChevronDown,
@@ -27,6 +28,8 @@ import {
   deleteDesign,
   exportSvgToPng,
   fetchDesigns,
+  publicBadgeUrl,
+  publicLanguagesCardUrl,
   publicSvgUrl,
   updateDesign,
   type DesignConfig,
@@ -34,7 +37,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-type SectionKey = "actions" | "designs" | "markdown" | "url";
+type SectionKey = "actions" | "designs" | "extras" | "markdown" | "url";
 
 interface ExportSidebarProps {
   svg: string | null;
@@ -101,6 +104,7 @@ export function ExportSidebar({
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     actions: true,
     designs: true,
+    extras: false,
     markdown: true,
     url: true,
   });
@@ -317,6 +321,7 @@ export function ExportSidebar({
           [
             ["actions", Share2, "Export actions"],
             ["designs", Bookmark, "Saved designs"],
+            ["extras", Award, "Badges & cards"],
             ["markdown", Code2, "Markdown snippet"],
             ["url", Link2, "Public SVG URL"],
           ] as const
@@ -525,6 +530,88 @@ export function ExportSidebar({
               )}
             </div>
           </div>
+        </PanelSection>
+
+        {/* Badges & Languages companion card */}
+        <PanelSection
+          title="Badges & Cards"
+          icon={Award}
+          open={openSections.extras}
+          onToggle={() => toggleSection("extras")}
+        >
+          {username ? (
+            <div className="space-y-3">
+              <div>
+                <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                  Achievement badges (click to copy MD)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["rank", "Rank"],
+                      ["streak", "Streak"],
+                      ["peak", "Peak"],
+                      ["weekend", "Weekend"],
+                      ["consistency", "Active"],
+                      ["total", "Commits"],
+                    ] as const
+                  ).map(([kind, label]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => {
+                        const url = publicBadgeUrl(username, kind, config.theme_id);
+                        navigator.clipboard.writeText(`![${label}](${url})`);
+                        toast.success(`${label} badge Markdown copied`);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-secondary/40 px-2 py-1 text-[11px] text-foreground hover:border-primary/50 hover:bg-primary/10 hover:text-primary transition-colors"
+                    >
+                      <Copy className="h-2.5 w-2.5" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="h-px bg-border/50" />
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-muted-foreground">
+                  Top Languages & Repos card
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 flex-1 rounded-lg border-border/60 bg-secondary/30 text-[11px]"
+                    onClick={() => {
+                      const url = publicLanguagesCardUrl(username, config.theme_id);
+                      navigator.clipboard.writeText(
+                        `![${username}'s Top Languages](${url})`
+                      );
+                      toast.success("Languages card Markdown copied");
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copy MD
+                  </Button>
+                  <a
+                    href={publicLanguagesCardUrl(username, config.theme_id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-7 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-medium text-primary hover:bg-primary/20 transition-colors"
+                    title="Preview languages card SVG"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground/80">
+              Load a GitHub profile to copy badge and card embeds.
+            </p>
+          )}
         </PanelSection>
 
         {/* Markdown / <picture> snippet */}
