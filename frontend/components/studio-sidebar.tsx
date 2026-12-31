@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   Calendar,
   Check,
   ChevronDown,
   CircleDot,
+  Copy,
   Eye,
   GitCompare,
   Grid2x2,
@@ -15,12 +16,15 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  Save,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import type { DesignConfig, ThemeMeta } from "@/lib/api";
@@ -48,6 +52,37 @@ const DISPLAY_TOGGLES = [
 ] as const;
 
 const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };
+const PRESETS_KEY = "gitch:custom_presets";
+
+interface CustomPreset {
+  id: string;
+  name: string;
+  theme_id: string;
+  primary?: string;
+  secondary?: string;
+  bg?: string;
+  show_glow?: boolean;
+  glow_color?: string;
+  glow_blur?: number;
+}
+
+function readPresets(): CustomPreset[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(window.localStorage.getItem(PRESETS_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function writePresets(presets: CustomPreset[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 type SectionKey = "theme" | "colors" | "viz" | "grid" | "display";
 
@@ -107,6 +142,65 @@ export function StudioSidebar({
 }: StudioSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
+  const [presets, setPresets] = useState<CustomPreset[]>([]);
+  const [presetName, setPresetName] = useState("");
+
+  useEffect(() => {
+    setPresets(readPresets());
+  }, []);
+
+  function savePreset() {
+    const name = presetName.trim() || `${config.theme_id} remix`;
+    const next: CustomPreset = {
+      id: `${Date.now()}`,
+      name,
+      theme_id: config.theme_id,
+      primary: config.primary,
+      secondary: config.secondary,
+      bg: config.bg,
+      show_glow: config.show_glow,
+      glow_color: config.glow_color,
+      glow_blur: config.glow_blur,
+    };
+    const updated = [next, ...presets].slice(0, 20);
+    setPresets(updated);
+    writePresets(updated);
+    setPresetName("");
+    toast.success(`Saved preset "${name}"`);
+  }
+
+  function applyPreset(p: CustomPreset) {
+    updateConfig({
+      theme_id: p.theme_id,
+      primary: p.primary,
+      secondary: p.secondary,
+      bg: p.bg,
+      show_glow: p.show_glow,
+      glow_color: p.glow_color,
+      glow_blur: p.glow_blur,
+    });
+    toast.success(`Applied "${p.name}"`);
+  }
+
+  function copyPresetLink(p: CustomPreset) {
+    const q = new URLSearchParams({ theme: p.theme_id });
+    if (p.primary) q.set("primary", p.primary);
+    if (p.secondary) q.set("secondary", p.secondary);
+    if (p.bg) q.set("bg", p.bg);
+    if (p.show_glow !== undefined) q.set("show_glow", p.show_glow ? "1" : "0");
+    if (p.glow_color) q.set("glow_color", p.glow_color);
+    if (p.glow_blur !== undefined) q.set("glow_blur", String(p.glow_blur));
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    navigator.clipboard.writeText(`${origin}/studio?${q.toString()}`);
+    toast.success(`Share link copied for "${p.name}"`);
+  }
+
+  function deletePreset(id: string) {
+    const updated = presets.filter((p) => p.id !== id);
+    setPresets(updated);
+    writePresets(updated);
+    toast.success("Preset deleted");
+  }
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     theme: true,
     colors: false,
@@ -430,6 +524,71 @@ export function StudioSidebar({
                 </div>
               </div>
             )}
+
+            <div className="my-1 h-px bg-border/50" />
+
+            {/* Save & share custom theme presets */}
+            <div className="space-y-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Saved Presets
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && savePreset()}
+                  placeholder="Preset name…"
+                  className="h-7 flex-1 rounded-md border border-border/60 bg-secondary/40 px-2 text-[11px] placeholder:text-muted-foreground/70 focus:border-primary/60 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={savePreset}
+                  title="Save custom preset"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary hover:bg-primary/25 transition-colors"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {presets.length > 0 && (
+                <div className="max-h-32 space-y-1 overflow-y-auto pr-0.5">
+                  {presets.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center gap-1.5 rounded-md border border-border/50 bg-secondary/25 px-2 py-1"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/15"
+                        style={{ backgroundColor: p.primary || "#39d353" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => applyPreset(p)}
+                        className="min-w-0 flex-1 truncate text-left text-[11px] font-medium text-foreground hover:text-primary"
+                      >
+                        {p.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyPresetLink(p)}
+                        title="Copy shareable preset link"
+                        className="text-muted-foreground hover:text-primary"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePreset(p.id)}
+                        title="Delete preset"
+                        className="text-muted-foreground hover:text-red-400"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </PanelSection>
 

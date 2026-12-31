@@ -99,18 +99,32 @@ export default function StudioPage() {
       .catch(() => toast.error("Failed to load themes"));
   }, []);
 
-  // Honor ?user=, ?theme=, and ?type= deep links from /gallery & /design/[public_id]
+  // Honor deep links from /gallery, /design/[public_id], and shared theme preset URLs
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const paramUser = params.get("user")?.trim().replace(/^@/, "");
     const paramTheme = params.get("theme")?.trim();
     const paramType = params.get("type")?.trim();
-    if (paramTheme || paramType) {
-      updateConfig({
-        ...(paramTheme ? { theme_id: paramTheme } : {}),
-        ...(paramType ? { visualization_type: paramType } : {}),
-      });
+    const paramPrimary = params.get("primary")?.trim();
+    const paramSecondary = params.get("secondary")?.trim();
+    const paramBg = params.get("bg")?.trim();
+    const paramGlow = params.get("show_glow");
+    const paramGlowColor = params.get("glow_color")?.trim();
+    const paramGlowBlur = params.get("glow_blur");
+    const patch: Record<string, unknown> = {};
+    if (paramTheme) patch.theme_id = paramTheme;
+    if (paramType) patch.visualization_type = paramType;
+    if (paramPrimary) patch.primary = paramPrimary;
+    if (paramSecondary) patch.secondary = paramSecondary;
+    if (paramBg) patch.bg = paramBg;
+    if (paramGlow !== null) patch.show_glow = paramGlow === "1" || paramGlow === "true";
+    if (paramGlowColor) patch.glow_color = paramGlowColor;
+    if (paramGlowBlur !== null && !Number.isNaN(Number(paramGlowBlur))) {
+      patch.glow_blur = Number(paramGlowBlur);
+    }
+    if (Object.keys(patch).length > 0) {
+      updateConfig(patch);
     }
     if (paramUser) {
       handleFetch(false, paramUser);
