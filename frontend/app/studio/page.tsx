@@ -400,7 +400,7 @@ export default function StudioPage() {
               <div
                 style={{ transform: `scale(${zoom})`, transformOrigin: "center" }}
                 className={cn(
-                  "relative rounded-2xl p-2 transition-transform duration-150",
+                  "relative overflow-hidden rounded-xl leading-none transition-transform duration-150",
                   previewBg === "dark" && "shadow-2xl ring-1 ring-white/10",
                   previewBg === "light" && "shadow-xl ring-1 ring-black/10",
                   previewBg === "transparent" && "ring-1 ring-border/40"

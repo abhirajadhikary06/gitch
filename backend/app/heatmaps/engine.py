@@ -510,7 +510,7 @@ def render_calendar_svg(
     parts.append(f'<defs>{defs_inner}</defs>')
 
     # Background
-    parts.append(rect(0, 0, w, h, bg, 0))
+    parts.append(rect(0, 0, w, h, bg, 12))
 
     # Weekday labels
     if show_weekday:
@@ -680,7 +680,7 @@ def render_bars_svg(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" '
         f'viewBox="0 0 {total_w} {total_h}" role="img">',
         f'<defs><style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style></defs>',
-        rect(0, 0, total_w, total_h, bg, 0),
+        rect(0, 0, total_w, total_h, bg, 12),
     ]
 
     for i, val in enumerate(weekly_totals):
@@ -733,7 +733,7 @@ def render_circular_svg(
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
         f'viewBox="0 0 {size} {size}" role="img">',
-        rect(0, 0, size, size, bg, 0),
+        rect(0, 0, size, size, bg, 16),
     ]
 
     total = sum(d.get("count", 0) for d in days)
@@ -817,7 +817,7 @@ def render_timeline_svg(
     if not sorted_days:
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">'
-            f'{rect(0, 0, width, height, bg)}</svg>'
+            f'{rect(0, 0, width, height, bg, 12)}</svg>'
         )
 
     # Compute year range label
@@ -863,7 +863,7 @@ def render_timeline_svg(
         )
     parts.append(f'<defs>{tl_defs}</defs>')
 
-    parts.append(rect(0, 0, width, height, bg, 0))
+    parts.append(rect(0, 0, width, height, bg, 12))
 
     # Horizontal grid lines (3 levels)
     for frac in [0.25, 0.5, 0.75, 1.0]:
