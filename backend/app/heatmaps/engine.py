@@ -274,6 +274,107 @@ def _render_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Terminal Green — CLI monitor, ASCII block density & shell HUD helpers
+# ---------------------------------------------------------------------------
+
+_TERMINAL_GLYPHS = ["·", "░", "▒", "▓", "█"]
+
+
+def _render_terminal_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    font: str,
+    show_glow: bool = False,
+) -> list[str]:
+    """Render a contribution cell as an ASCII/block density glyph."""
+    lvl = max(0, min(4, level))
+    glyph = _TERMINAL_GLYPHS[lvl]
+    color = palette[lvl]
+    bg_tint = "#091209" if lvl == 0 else "#0c190c"
+    glyph_size = size * (1.05 if lvl >= 1 else 0.95)
+    cy = y + size * 0.82
+    cx = x + size / 2.0
+    extra = 'filter="url(#glow)"' if (show_glow and lvl >= 3) else ""
+    return [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{size:.1f}" height="{size:.1f}" fill="{bg_tint}"/>',
+        f'<text x="{cx:.1f}" y="{cy:.1f}" fill="{esc(color)}" font-size="{glyph_size:.1f}" '
+        f'font-family="{esc(font)}" text-anchor="middle" {extra}>{glyph}</text>',
+    ]
+
+
+def _render_terminal_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+    animate_cursor: bool = True,
+) -> list[str]:
+    """Render a shell readout footer ($ stats --uptime=... --streak=... [OK])."""
+    accent = sanitize_color(theme.get("accent", "#00ff41"))
+    muted = sanitize_color(theme.get("text_muted", "#1a5a1a"))
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="2" fill="#071007" stroke="#1a5a1a" stroke-width="1"/>'
+    )
+
+    prompt = "$ "
+    cmd = f"stats --uptime={stats['consistency_pct']}% --streak={stats['current_streak']}d "
+    status = "[OK]"
+
+    px = x + 8.0
+    parts.append(
+        f'<text x="{px:.1f}" y="{text_y:.1f}" fill="{accent}" font-size="{fs}" '
+        f'font-family="{esc(font)}" font-weight="600">{esc(prompt)}</text>'
+    )
+    cmd_x = px + len(prompt) * (fs * 0.62)
+    parts.append(
+        f'<text x="{cmd_x:.1f}" y="{text_y:.1f}" fill="#4a9a4a" font-size="{fs}" '
+        f'font-family="{esc(font)}">{esc(cmd)}</text>'
+    )
+    status_x = cmd_x + len(cmd) * (fs * 0.6)
+    parts.append(
+        f'<text x="{status_x:.1f}" y="{text_y:.1f}" fill="{accent}" font-size="{fs}" '
+        f'font-family="{esc(font)}" font-weight="600">{esc(status)}</text>'
+    )
+
+    # Blinking block cursor right after [OK]
+    cursor_x = status_x + len(status) * (fs * 0.62) + 4
+    cursor_y = y + 6.5
+    if animate_cursor:
+        parts.append(
+            f'<rect x="{cursor_x:.1f}" y="{cursor_y:.1f}" width="6" height="11" fill="{accent}">'
+            f'<animate attributeName="opacity" values="1;1;0;0;1" keyTimes="0;0.45;0.5;0.95;1" '
+            f'dur="1.1s" repeatCount="indefinite"/>'
+            f'</rect>'
+        )
+    else:
+        parts.append(
+            f'<rect x="{cursor_x:.1f}" y="{cursor_y:.1f}" width="6" height="11" fill="{accent}" fill-opacity="0.85"/>'
+        )
+
+    # Right-aligned best streak summary
+    best_label = f"best={stats['longest_streak']}d · peak={stats['peak_day']['count'] if stats.get('peak_day') else 0}"
+    parts.append(
+        f'<text x="{x + width - 8:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" text-anchor="end">'
+        f'{esc(best_label)}</text>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -656,13 +757,15 @@ def render_calendar_svg(
     glow_blur = float(theme.get("glow_blur", 3))
     style = theme.get("style", "classic")
     is_rpg = theme.get("id") == "retro_pixel"
+    is_terminal = theme.get("id") == "terminal_green"
+    animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
 
     weeks = group_by_weeks(days)
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if is_rpg else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal) else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -682,10 +785,17 @@ def render_calendar_svg(
         f'{(" for " + esc(username)) if username else ""}">'
     )
     parts.append(f"<title>{esc(title or f'Contribution heatmap — {total_contribs} contributions')}</title>")
-    # Build a single <defs> block with font + optional glow filter
+    # Build a single <defs> block with font + optional glow filter + scanlines
     if is_rpg:
         defs_inner = (
             '<style>@import url(\'https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=swap\');</style>'
+        )
+    elif is_terminal:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&amp;display=swap\');</style>'
+            '<pattern id="scanlines" width="4" height="4" patternUnits="userSpaceOnUse">'
+            '<rect width="4" height="2" fill="#000000" fill-opacity="0.22"/>'
+            '</pattern>'
         )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
@@ -700,6 +810,11 @@ def render_calendar_svg(
 
     # Background
     parts.append(rect(0, 0, w, h, bg, 12))
+    if is_terminal:
+        parts.append(
+            f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" ry="12" '
+            f'fill="url(#scanlines)" pointer-events="none"/>'
+        )
 
     # Weekday labels
     if show_weekday:
@@ -767,6 +882,8 @@ def render_calendar_svg(
             if is_rpg:
                 is_peak = bool(peak_date and day.get("date") == peak_date)
                 parts.extend(_render_rpg_tile(x, y, cell_size, level, palette, is_peak=is_peak))
+            elif is_terminal:
+                parts.extend(_render_terminal_cell(x, y, cell_size, level, palette, font, show_glow=show_glow))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -783,6 +900,8 @@ def render_calendar_svg(
         for i, c in enumerate(palette):
             if is_rpg:
                 parts.extend(_render_rpg_tile(lx, footer_y - cell_size + 2, cell_size, i, palette))
+            elif is_terminal:
+                parts.extend(_render_terminal_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, font, show_glow=False))
             else:
                 parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
@@ -798,16 +917,37 @@ def render_calendar_svg(
     # Gamified HUD strip
     if show_hud and stats:
         hud_y = layout["total_h"] + 4
-        hud_fn = _render_rpg_hud if is_rpg else _render_hud
-        parts.extend(hud_fn(
-            stats=stats,
-            x=float(layout["pad_left"]),
-            y=hud_y,
-            width=float(w - layout["pad_left"] - layout["pad_right"]),
-            theme=theme,
-            font=font,
-            font_size=font_size,
-        ))
+        if is_rpg:
+            parts.extend(_render_rpg_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_terminal:
+            parts.extend(_render_terminal_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+                animate_cursor=animate_cursor,
+            ))
+        else:
+            parts.extend(_render_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
 
     parts.append("</svg>")
     return "\n".join(parts)
