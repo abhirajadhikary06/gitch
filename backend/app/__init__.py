@@ -64,8 +64,9 @@ def create_app(config_override: dict | None = None) -> Flask:
     def api_health():
         return {"status": "ok", "service": settings.app_name, "version": "1.0.0"}
 
-    # Create tables for SQLite / first run
-    with app.app_context():
-        db.create_all()
+    # Auto-create tables only outside production (production uses Alembic migrations)
+    if not settings.is_production:
+        with app.app_context():
+            db.create_all()
 
     return app

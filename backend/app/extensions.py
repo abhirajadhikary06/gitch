@@ -1,4 +1,5 @@
 """Flask extensions initialization."""
+from functools import wraps
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import DeclarativeBase
 
@@ -11,6 +12,21 @@ db = SQLAlchemy(model_class=Base)
 
 # Lazy limiter — initialized in create_app
 limiter = None
+
+
+def rate_limit(spec: str):
+    """Shared safe rate limit decorator that works even if limiter is unavailable."""
+    def decorator(f):
+        @wraps(f)
+        def wrapped(*args, **kwargs):
+            return f(*args, **kwargs)
+        try:
+            if limiter is not None and hasattr(limiter, "limit"):
+                return limiter.limit(spec)(f)
+        except Exception:
+            pass
+        return wrapped
+    return decorator
 
 
 def init_limiter(app):

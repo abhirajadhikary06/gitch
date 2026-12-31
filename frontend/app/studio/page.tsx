@@ -88,6 +88,7 @@ export default function StudioPage() {
           show_legend: config.show_legend,
           show_total: config.show_total,
           show_year: config.show_year,
+          show_hud: config.show_hud,
           orientation: config.orientation,
           username: contributions.username,
         },

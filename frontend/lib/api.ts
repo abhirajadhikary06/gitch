@@ -42,6 +42,7 @@ export type DesignConfig = {
   show_legend: boolean;
   show_total: boolean;
   show_year: boolean;
+  show_hud: boolean;
   orientation: "horizontal" | "vertical";
   primary?: string;
   secondary?: string;
@@ -142,6 +143,35 @@ export async function fetchDesigns(username?: string): Promise<SavedDesign[]> {
   return data.designs;
 }
 
+const DESIGN_TOKENS_KEY = "gitch:design_tokens";
+
+function readDesignTokens(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(DESIGN_TOKENS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function getDesignToken(publicId: string): string | undefined {
+  return readDesignTokens()[publicId];
+}
+
+function saveDesignToken(publicId: string, token: string) {
+  if (typeof window === "undefined") return;
+  const tokens = readDesignTokens();
+  tokens[publicId] = token;
+  window.localStorage.setItem(DESIGN_TOKENS_KEY, JSON.stringify(tokens));
+}
+
+function removeDesignToken(publicId: string) {
+  if (typeof window === "undefined") return;
+  const tokens = readDesignTokens();
+  delete tokens[publicId];
+  window.localStorage.setItem(DESIGN_TOKENS_KEY, JSON.stringify(tokens));
+}
+
 export async function createDesign(payload: {
   github_username: string;
   name: string;
@@ -151,10 +181,16 @@ export async function createDesign(payload: {
   config: DesignConfig;
   is_public?: boolean;
 }): Promise<SavedDesign> {
-  const data = await request<{ design: SavedDesign }>("/api/v1/designs", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  const data = await request<{ design: SavedDesign; edit_token?: string }>(
+    "/api/v1/designs",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+  if (data.edit_token) {
+    saveDesignToken(data.design.public_id, data.edit_token);
+  }
   return data.design;
 }
 
@@ -169,10 +205,12 @@ export async function updateDesign(
     is_public: boolean;
   }>
 ): Promise<SavedDesign> {
+  const token = getDesignToken(publicId);
   const data = await request<{ design: SavedDesign }>(
     `/api/v1/designs/${encodeURIComponent(publicId)}`,
     {
       method: "PATCH",
+      headers: token ? { "X-Design-Token": token } : undefined,
       body: JSON.stringify(payload),
     }
   );
@@ -180,8 +218,13 @@ export async function updateDesign(
 }
 
 export async function deleteDesign(publicId: string): Promise<void> {
+  const token = getDesignToken(publicId);
   await request<{ ok: boolean }>(
     `/api/v1/designs/${encodeURIComponent(publicId)}`,
-    { method: "DELETE" }
+    {
+      method: "DELETE",
+      headers: token ? { "X-Design-Token": token } : undefined,
+    }
   );
+  removeDesignToken(publicId);
 }

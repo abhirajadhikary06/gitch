@@ -1,10 +1,35 @@
 """Saved heatmap designs API."""
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
+from itsdangerous import BadSignature, URLSafeSerializer
 from app.extensions import db
 from app.models.design import HeatmapDesign, PublicShare
 from app.config import get_settings
 
 bp = Blueprint("designs", __name__)
+
+
+def _token_serializer() -> URLSafeSerializer:
+    secret = current_app.config.get("SECRET_KEY") or get_settings().secret_key
+    return URLSafeSerializer(secret, salt="gitch-design-owner")
+
+
+def _sign_owner_token(public_id: str) -> str:
+    return _token_serializer().dumps({"public_id": public_id})
+
+
+def _verify_owner_token(public_id: str) -> bool:
+    token = (
+        request.headers.get("X-Design-Token")
+        or request.args.get("token")
+        or (request.get_json(silent=True) or {}).get("edit_token")
+    )
+    if not token:
+        return False
+    try:
+        payload = _token_serializer().loads(token)
+        return payload.get("public_id") == public_id
+    except BadSignature:
+        return False
 
 
 @bp.get("")
@@ -50,7 +75,11 @@ def create_design():
         db.session.add(share)
         db.session.commit()
 
-    return jsonify({"ok": True, "design": _serialize(design)}), 201
+    return jsonify({
+        "ok": True,
+        "design": _serialize(design),
+        "edit_token": _sign_owner_token(design.public_id),
+    }), 201
 
 
 @bp.get("/<public_id>")
@@ -66,6 +95,8 @@ def update_design(public_id: str):
     design = HeatmapDesign.query.filter_by(public_id=public_id).first()
     if not design:
         return jsonify({"ok": False, "error": "Design not found"}), 404
+    if not _verify_owner_token(public_id):
+        return jsonify({"ok": False, "error": "Forbidden: missing or invalid X-Design-Token"}), 403
     body = request.get_json(silent=True) or {}
     for field in ("name", "description", "theme_id", "visualization_type", "config", "is_public"):
         if field in body:
@@ -79,6 +110,8 @@ def delete_design(public_id: str):
     design = HeatmapDesign.query.filter_by(public_id=public_id).first()
     if not design:
         return jsonify({"ok": False, "error": "Design not found"}), 404
+    if not _verify_owner_token(public_id):
+        return jsonify({"ok": False, "error": "Forbidden: missing or invalid X-Design-Token"}), 403
     db.session.delete(design)
     db.session.commit()
     return jsonify({"ok": True})
@@ -100,7 +133,11 @@ def duplicate_design(public_id: str):
     )
     db.session.add(clone)
     db.session.commit()
-    return jsonify({"ok": True, "design": _serialize(clone)}), 201
+    return jsonify({
+        "ok": True,
+        "design": _serialize(clone),
+        "edit_token": _sign_owner_token(clone.public_id),
+    }), 201
 
 
 def _serialize(d: HeatmapDesign) -> dict:

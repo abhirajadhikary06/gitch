@@ -2,26 +2,10 @@
 import logging
 from flask import Blueprint, request, jsonify
 from app.contributions.services import ContributionService
+from app.extensions import rate_limit
 from app.github.client import GitHubAPIError
-from functools import wraps
 
 logger = logging.getLogger(__name__)
-
-def rate_limit(spec):
-    """Safe rate limit decorator that works even if limiter is not ready."""
-    def decorator(f):
-        @wraps(f)
-        def wrapped(*args, **kwargs):
-            return f(*args, **kwargs)
-        # Attach real limiter when available
-        try:
-            from app.extensions import limiter
-            if limiter is not None and hasattr(limiter, "limit"):
-                return limiter.limit(spec)(f)
-        except Exception:
-            pass
-        return wrapped
-    return decorator
 
 bp = Blueprint("contributions", __name__)
 

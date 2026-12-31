@@ -33,6 +33,7 @@ const defaultConfig: DesignConfig = {
   show_legend: true,
   show_total: true,
   show_year: false,
+  show_hud: true,
   orientation: "horizontal",
 };
 

@@ -38,6 +38,7 @@ const DISPLAY_TOGGLES = [
   { key: "show_legend", label: "Color legend" },
   { key: "show_total", label: "Total count" },
   { key: "show_year", label: "Year label" },
+  { key: "show_hud", label: "Stats HUD" },
 ] as const;
 
 const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };

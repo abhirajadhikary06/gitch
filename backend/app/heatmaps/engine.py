@@ -149,21 +149,29 @@ def compute_stats(days: list[dict[str, Any]]) -> dict[str, Any]:
         longest_streak = max(longest_streak, run)
         prev = dt
 
-    # Current streak: walk backward from last day in dataset
+    # Current streak: walk backward from today/yesterday (or dataset end if active yesterday/today)
     last_date = all_dates[-1] if all_dates else None
+    current_streak = 0
     if last_date:
-        cursor = last_date
-        current_streak = 0
-        while cursor in dates_with_activity:
-            current_streak += 1
-            cursor -= timedelta(days=1)
+        today = date.today()
+        # Only count a current streak if the dataset reaches today or yesterday
+        # and the trailing day (today/last_date) is active; otherwise streak is 0.
+        if last_date >= today - timedelta(days=1):
+            cursor = last_date
+            if cursor not in dates_with_activity and cursor == today:
+                cursor -= timedelta(days=1)
+            while cursor in dates_with_activity:
+                current_streak += 1
+                cursor -= timedelta(days=1)
 
     # Rank / XP / level
     rank_name, rank_icon, level = _RANKS[0][1], _RANKS[0][2], 1
+    rank_floor = _RANKS[0][0]
     next_milestone: int | None = _RANKS[1][0] if len(_RANKS) > 1 else None
     for i, (threshold, name, icon) in enumerate(_RANKS):
         if total >= threshold:
             rank_name, rank_icon, level = name, icon, i + 1
+            rank_floor = threshold
             next_milestone = _RANKS[i + 1][0] if i + 1 < len(_RANKS) else None
 
     xp_to_next = (next_milestone - total) if next_milestone is not None else 0
@@ -180,6 +188,7 @@ def compute_stats(days: list[dict[str, Any]]) -> dict[str, Any]:
         "level": level,
         "rank_name": rank_name,
         "rank_icon": rank_icon,
+        "rank_floor": rank_floor,
         "next_milestone": next_milestone,
         "xp_to_next": xp_to_next,
     }
@@ -249,13 +258,15 @@ def _render_hud(
         )
         sx += icon_size + 4 + len(label) * (fs * 0.54) + 14
 
-    # XP progress bar (right-aligned)
+    # XP progress bar (right-aligned) — computed within current rank bucket
     if stats.get("next_milestone"):
         bar_w = min(120.0, width * 0.18)
         bar_x = x + width - bar_w
         bar_y = y + 2
         bar_h = lh
-        progress = max(0.0, min(1.0, 1 - stats["xp_to_next"] / stats["next_milestone"]))
+        floor = int(stats.get("rank_floor", 0))
+        span = max(1, int(stats["next_milestone"]) - floor)
+        progress = max(0.0, min(1.0, (int(stats["total"]) - floor) / span))
         parts.append(
             f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
             f'rx="3" fill="{muted}" fill-opacity="0.2"/>'
@@ -1851,7 +1862,9 @@ def _render_rpg_hud(
 
     # Segmented 8-bit XP progress bar (right-aligned)
     if stats.get("next_milestone"):
-        progress = max(0.0, min(1.0, 1 - stats["xp_to_next"] / stats["next_milestone"]))
+        floor = int(stats.get("rank_floor", 0))
+        span = max(1, int(stats["next_milestone"]) - floor)
+        progress = max(0.0, min(1.0, (int(stats["total"]) - floor) / span))
         segments = 10
         filled = round(progress * segments)
         seg_w, seg_gap, seg_h = 6.0, 2.0, 9.0
@@ -1924,20 +1937,7 @@ def group_by_weeks(days: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         parsed.append({**d, "_dt": dt})
     parsed.sort(key=lambda x: x["_dt"])
 
-    weeks: list[list[dict[str, Any]]] = []
-    current_week: list[dict[str, Any] | None] = [None] * 7
-
-    for item in parsed:
-        dt: date = item["_dt"]
-        # Sunday = 0
-        weekday = (dt.weekday() + 1) % 7
-        if weekday == 0 and any(x is not None for x in current_week):
-            weeks.append([x for x in current_week if x is not None] if False else list(current_week))  # type: ignore
-            # better: keep Nones for alignment? For rendering we use full weeks
-            current_week = [None] * 7
-        # Actually rebuild properly
-    # Cleaner approach:
-    weeks = []
+    weeks: list[list[dict[str, Any] | None]] = []
     week: list[dict[str, Any] | None] = [None] * 7
     prev_week_num = None
     for item in parsed:
