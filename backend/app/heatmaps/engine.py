@@ -1186,6 +1186,61 @@ def _render_glass_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Material — tactile raised tiles (elevation shadows) & stat chips HUD
+# ---------------------------------------------------------------------------
+
+def _render_material_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render compact elevated Material-style chips for Total, Streak, and Peak."""
+    accent = sanitize_color(theme.get("accent", "#66bb6a"))
+    text_color = sanitize_color(theme.get("text", "#e0e0e0"))
+    muted = sanitize_color(theme.get("text_muted", "#9e9e9e"))
+    fs = max(9.0, min(font_size, 10.0))
+    chip_h = 20.0
+    cy = y + 2.0
+    text_y = cy + 13.5
+    parts: list[str] = []
+
+    peak_count = stats["peak_day"]["count"] if stats.get("peak_day") else 0
+    chips = [
+        ("code", f"Total {stats['total']:,}", accent),
+        ("flame", f"Streak {stats['longest_streak']}d", "#ffb74d"),
+        ("zap", f"Peak {peak_count}", "#81c784"),
+    ]
+
+    cx = x
+    for icon_name, label, icon_color in chips:
+        chip_w = max(72.0, 26.0 + len(label) * (fs * 0.56))
+        parts.append(
+            f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{chip_w:.1f}" height="{chip_h:.1f}" '
+            f'rx="10" fill="#232323" stroke="#333333" stroke-width="0.8" filter="url(#matElev2)"/>'
+        )
+        parts.append(_svg_icon(icon_name, cx + 8, cy + (chip_h - 10) / 2, 10, icon_color))
+        parts.append(
+            f'<text x="{cx + 22:.1f}" y="{text_y:.1f}" fill="{text_color}" '
+            f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" font-weight="500">'
+            f'{esc(label)}</text>'
+        )
+        cx += chip_w + 8
+
+    # Right-aligned active days readout
+    parts.append(
+        f'<text x="{x + width:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}" text-anchor="end">'
+        f'{stats["consistency_pct"]}% active</text>'
+    )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1576,6 +1631,7 @@ def render_calendar_svg(
     is_aurora = theme.get("id") == "aurora"
     is_sunset = theme.get("id") == "sunset_gradient"
     is_glass = theme.get("id") == "glassmorphism"
+    is_material = theme.get("id") == "material"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
     streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset) else set()
@@ -1589,7 +1645,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
     if is_sunset and weeks:
@@ -1703,6 +1759,22 @@ def render_calendar_svg(
             '<stop offset="45%" stop-color="#ffffff" stop-opacity="0.02"/>'
             '<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>'
             '</linearGradient>'
+        )
+    elif is_material:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+            '<filter id="matElev1" x="-25%" y="-25%" width="150%" height="160%">'
+            '<feDropShadow dx="0" dy="0.8" stdDeviation="0.8" flood-color="#000000" flood-opacity="0.32"/>'
+            '</filter>'
+            '<filter id="matElev2" x="-30%" y="-30%" width="160%" height="170%">'
+            '<feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#000000" flood-opacity="0.38"/>'
+            '</filter>'
+            '<filter id="matElev3" x="-35%" y="-35%" width="170%" height="185%">'
+            '<feDropShadow dx="0" dy="2.0" stdDeviation="1.8" flood-color="#000000" flood-opacity="0.44"/>'
+            '</filter>'
+            '<filter id="matElev4" x="-40%" y="-40%" width="180%" height="200%">'
+            '<feDropShadow dx="0" dy="2.6" stdDeviation="2.4" flood-color="#000000" flood-opacity="0.52"/>'
+            '</filter>'
         )
     else:
         defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
@@ -1875,6 +1947,14 @@ def render_calendar_svg(
                     )
                 else:
                     parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra='stroke="rgba(255,255,255,0.08)" stroke-width="0.5"'))
+            elif is_material:
+                elev_attr = f'filter="url(#matElev{min(4, level)})"' if level >= 1 else ""
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=elev_attr))
+                if level >= 2:
+                    parts.append(
+                        f'<line x1="{x + 1.5:.1f}" y1="{y + 0.9:.1f}" x2="{x + cell_size - 1.5:.1f}" y2="{y + 0.9:.1f}" '
+                        f'stroke="#ffffff" stroke-opacity="{0.1 + level * 0.03:.2f}" stroke-width="0.8" stroke-linecap="round"/>'
+                    )
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -2015,6 +2095,16 @@ def render_calendar_svg(
             ))
         elif is_glass:
             parts.extend(_render_glass_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_material:
+            parts.extend(_render_material_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
