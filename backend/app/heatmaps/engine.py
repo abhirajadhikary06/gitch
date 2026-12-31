@@ -2090,6 +2090,78 @@ def _render_card_header(
     return parts
 
 
+_THEME_ANIM_CSS: dict[str, str] = {
+    "classic": (
+        "@keyframes gitchWave{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(-1.5px);opacity:0.92}}"
+        ".gitch-week{transform-box:fill-box;transform-origin:center;animation:gitchWave 2.8s ease-in-out infinite}"
+    ),
+    "minimal": (
+        "@keyframes gitchZen{0%,100%{opacity:1}50%{opacity:0.7}}"
+        ".gitch-week{animation:gitchZen 3.6s ease-in-out infinite}"
+    ),
+    "neon_glow": (
+        "@keyframes gitchPulse{0%,100%{opacity:1;filter:brightness(1)}50%{opacity:0.78;filter:brightness(1.35)}}"
+        ".gitch-week{animation:gitchPulse 2.0s ease-in-out infinite}"
+    ),
+    "retro_pixel": (
+        "@keyframes gitch8Bit{0%,49%{transform:translateY(0)}50%,100%{transform:translateY(-1.5px)}}"
+        ".gitch-week{animation:gitch8Bit 0.9s steps(2,end) infinite}"
+    ),
+    "terminal_green": (
+        "@keyframes gitchCrt{0%,92%,100%{opacity:1}94%{opacity:0.78}96%{opacity:0.95}}"
+        ".gitch-week{animation:gitchCrt 3.2s linear infinite}"
+    ),
+    "monochrome": (
+        "@keyframes gitchExpose{0%,100%{opacity:1}50%{opacity:0.72}}"
+        ".gitch-week{animation:gitchExpose 3.0s ease-in-out infinite}"
+    ),
+    "ocean_blue": (
+        "@keyframes gitchTide{0%,100%{transform:translateY(0)}50%{transform:translateY(2.2px)}}"
+        ".gitch-week{animation:gitchTide 2.6s ease-in-out infinite}"
+    ),
+    "sunset_gradient": (
+        "@keyframes gitchGlowWarm{0%,100%{opacity:1;filter:brightness(1)}50%{opacity:0.86;filter:brightness(1.22)}}"
+        ".gitch-week{animation:gitchGlowWarm 2.8s ease-in-out infinite}"
+    ),
+    "cyberpunk": (
+        "@keyframes gitchGlitch{0%,88%,100%{transform:translateX(0);opacity:1}90%{transform:translateX(1.2px);opacity:0.82}93%{transform:translateX(-1px);opacity:0.95}}"
+        ".gitch-week{animation:gitchGlitch 2.4s steps(2,end) infinite}"
+    ),
+    "pastel": (
+        "@keyframes gitchTwinkle{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.03);opacity:0.88}}"
+        ".gitch-week{transform-box:fill-box;transform-origin:center;animation:gitchTwinkle 3.2s ease-in-out infinite}"
+    ),
+    "forest": (
+        "@keyframes gitchBreeze{0%,100%{transform:translateX(0) rotate(0deg)}50%{transform:translateX(1px) rotate(0.6deg)}}"
+        ".gitch-week{transform-box:fill-box;transform-origin:bottom center;animation:gitchBreeze 3.4s ease-in-out infinite}"
+    ),
+    "aurora": (
+        "@keyframes gitchAurora{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(-2px);opacity:0.8}}"
+        ".gitch-week{animation:gitchAurora 3.0s ease-in-out infinite}"
+    ),
+    "glassmorphism": (
+        "@keyframes gitchSheen{0%,100%{opacity:1;filter:brightness(1)}50%{opacity:0.84;filter:brightness(1.25)}}"
+        ".gitch-week{animation:gitchSheen 3.0s ease-in-out infinite}"
+    ),
+    "material": (
+        "@keyframes gitchLift{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}"
+        ".gitch-week{animation:gitchLift 2.4s ease-in-out infinite}"
+    ),
+    "high_contrast": (
+        "@keyframes gitchArcade{0%,55%,100%{opacity:1}56%,75%{opacity:0.75}}"
+        ".gitch-week{animation:gitchArcade 1.4s steps(2,end) infinite}"
+    ),
+    "winter": (
+        "@keyframes gitchSnowDrift{0%,100%{transform:translate(0,0);opacity:1}50%{transform:translate(0.8px,1.8px);opacity:0.88}}"
+        ".gitch-week{animation:gitchSnowDrift 3.1s ease-in-out infinite}"
+    ),
+    "custom_gradient": (
+        "@keyframes gitchMastery{0%,100%{opacity:1;filter:brightness(1)}50%{opacity:0.85;filter:brightness(1.25)}}"
+        ".gitch-week{animation:gitchMastery 2.6s ease-in-out infinite}"
+    ),
+}
+
+
 def render_calendar_svg(
     days: list[dict[str, Any]],
     theme: dict[str, Any],
@@ -2326,12 +2398,8 @@ def render_calendar_svg(
             f'</filter>'
         )
     if animate:
-        defs_inner += (
-            '<style>'
-            '@keyframes gitchReveal{from{opacity:0;transform:scale(0.85)}to{opacity:1;transform:scale(1)}}'
-            '.gitch-cell{transform-box:fill-box;transform-origin:center;animation:gitchReveal 0.45s ease-out both}'
-            '</style>'
-        )
+        theme_anim = _THEME_ANIM_CSS.get(theme.get("id", "classic"), _THEME_ANIM_CSS["classic"])
+        defs_inner += f'<style>{theme_anim}</style>'
     parts.append(f'<defs>{defs_inner}</defs>')
 
     # Background
@@ -2452,6 +2520,8 @@ def render_calendar_svg(
     for wi, week in enumerate(weeks):
         if is_cyber and any(d is not None and d.get("date") in streak_dates for d in week):
             peak_streak_weeks.append(wi)
+        if animate and not is_neon:
+            parts.append(f'<g class="gitch-week" style="animation-delay:{min(wi * 55, 1600)}ms">')
         for di, day in enumerate(week):
             if day is None:
                 continue
@@ -2548,17 +2618,19 @@ def render_calendar_svg(
             else:
                 if style == "pixel":
                     cell_radius = 0
-                anim_attr = f'class="gitch-cell" style="animation-delay:{min(wi * 12, 600)}ms"' if animate else ""
-                combined_extra = f"{extra} {anim_attr}".strip()
-                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=combined_extra))
-            # accessibility title
-            # (skip nested <title> for performance; aria on root is enough)
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
+        if animate and not is_neon:
+            parts.append("</g>")
 
     # Render circuit traces beneath Neon Glow cells
     if is_neon:
+        if animate:
+            parts.append('<g class="gitch-week">')
         if neon_coords:
             parts.extend(_render_neon_traces(neon_coords, glow_active=show_glow))
         parts.extend(neon_cells)
+        if animate:
+            parts.append("</g>")
 
     # Cyberpunk angled corner brackets around contiguous peak streak week spans
     if is_cyber and peak_streak_weeks:
