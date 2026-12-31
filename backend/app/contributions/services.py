@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timezone, date, timedelta
 from typing import Any, Optional
 
+from app.cache.redis_cache import get_cache
 from app.config import get_settings
 from app.extensions import db
 from app.github.client import GitHubClient, GitHubAPIError
@@ -19,6 +20,9 @@ class ContributionService:
         self.client = github_client or GitHubClient()
         self.settings = get_settings()
 
+    def _cache_key(self, username: str, years: int) -> str:
+        return f"gitch:contrib:{username}:{years}"
+
     def fetch_and_cache(
         self,
         username: str,
@@ -27,17 +31,27 @@ class ContributionService:
     ) -> dict[str, Any]:
         """
         Retrieve contribution calendar for username.
-        Uses DB cache when fresh; otherwise hits GitHub API.
+        Checks Redis first, then DB cache when fresh; otherwise hits GitHub API.
         """
         username = username.strip().lstrip("@").lower()
         if not username or len(username) > 39:
             raise ValueError("Invalid GitHub username")
 
-        # Check cache
+        cache = get_cache()
+        cache_key = self._cache_key(username, years)
+
+        # Check Redis, then DB cache
         if not force_refresh:
+            redis_hit = cache.get_json(cache_key)
+            if redis_hit:
+                redis_hit["cached"] = True
+                logger.info("Redis cache hit for %s (%sy)", username, years)
+                return redis_hit
+
             cached = self._get_cached(username, years)
             if cached:
-                logger.info("Cache hit for %s", username)
+                logger.info("DB cache hit for %s", username)
+                cache.set_json(cache_key, cached, ttl_seconds=self.settings.cache_ttl_seconds)
                 return cached
 
         # Fetch from GitHub
@@ -90,7 +104,9 @@ class ContributionService:
         db.session.add(snapshot)
         db.session.commit()
 
-        return self._format_response(raw, cached=False)
+        formatted = self._format_response(raw, cached=False)
+        cache.set_json(cache_key, formatted, ttl_seconds=self.settings.cache_ttl_seconds)
+        return formatted
 
     def _get_cached(
         self,
