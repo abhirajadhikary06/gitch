@@ -618,6 +618,157 @@ def _render_neon_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# Forest — growing ecosystem tiles, campfire motif & Woodland HUD helpers
+# ---------------------------------------------------------------------------
+
+def _forest_rank(total: int) -> tuple[str, int | None]:
+    if total >= 3500:
+        return "Ancient Forest", None
+    if total >= 1000:
+        return "Old Growth", 3500
+    return "Woodland", 1000
+
+
+def _render_forest_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    radius: float = 3.0,
+    is_streak_day: bool = False,
+    is_campfire: bool = False,
+) -> list[str]:
+    """Render an ecosystem cell progressing from soil (0) to lush canopy (4)."""
+    parts: list[str] = []
+    lvl = max(0, min(4, level))
+    cx = x + size / 2.0
+    cy = y + size / 2.0
+    stroke = 'stroke="#8fbc8f" stroke-opacity="0.55" stroke-width="0.9"' if is_streak_day else ""
+
+    if lvl == 0:
+        # Soil tile with subtle earthy specks
+        parts.append(rect(x, y, size, size, "#1d1a15", radius))
+        parts.append(f'<circle cx="{x + size * 0.3:.1f}" cy="{y + size * 0.65:.1f}" r="0.8" fill="#3a2f24"/>')
+        parts.append(f'<circle cx="{x + size * 0.72:.1f}" cy="{y + size * 0.42:.1f}" r="0.7" fill="#3a2f24"/>')
+    elif lvl == 1:
+        # Sprout emerging from mossy earth
+        parts.append(rect(x, y, size, size, palette[1], radius, extra=stroke))
+        parts.append(f'<line x1="{cx:.1f}" y1="{y + size * 0.8:.1f}" x2="{cx:.1f}" y2="{y + size * 0.42:.1f}" stroke="#a8d5a8" stroke-width="1"/>')
+        parts.append(f'<ellipse cx="{cx - size * 0.16:.1f}" cy="{y + size * 0.44:.1f}" rx="{size * 0.16:.1f}" ry="{size * 0.09:.1f}" fill="#8fbc8f" transform="rotate(-25 {cx - size * 0.16:.1f} {y + size * 0.44:.1f})"/>')
+        parts.append(f'<ellipse cx="{cx + size * 0.16:.1f}" cy="{y + size * 0.44:.1f}" rx="{size * 0.16:.1f}" ry="{size * 0.09:.1f}" fill="#a8d5a8" transform="rotate(25 {cx + size * 0.16:.1f} {y + size * 0.44:.1f})"/>')
+    elif lvl == 2:
+        # Low bush / fern cluster
+        parts.append(rect(x, y, size, size, palette[2], radius, extra=stroke))
+        parts.append(f'<circle cx="{cx - size * 0.17:.1f}" cy="{y + size * 0.6:.1f}" r="{size * 0.2:.1f}" fill="#5a9a5e"/>')
+        parts.append(f'<circle cx="{cx + size * 0.17:.1f}" cy="{y + size * 0.6:.1f}" r="{size * 0.2:.1f}" fill="#5a9a5e"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{y + size * 0.45:.1f}" r="{size * 0.24:.1f}" fill="#8fbc8f"/>')
+    elif lvl == 3:
+        # Evergreen pine tree
+        parts.append(rect(x, y, size, size, palette[2], radius, extra=stroke))
+        parts.append(f'<rect x="{cx - 0.8:.1f}" y="{y + size * 0.68:.1f}" width="1.6" height="{size * 0.2:.1f}" fill="#5d4037"/>')
+        parts.append(f'<polygon points="{cx:.1f},{y + size * 0.18:.1f} {x + size * 0.2:.1f},{y + size * 0.72:.1f} {x + size * 0.8:.1f},{y + size * 0.72:.1f}" fill="#8fbc8f"/>')
+        parts.append(f'<polygon points="{cx:.1f},{y + size * 0.18:.1f} {x + size * 0.28:.1f},{y + size * 0.5:.1f} {x + size * 0.72:.1f},{y + size * 0.5:.1f}" fill="#a8d5a8"/>')
+    else:
+        # Lush full canopy crown
+        parts.append(rect(x, y, size, size, palette[3], radius, extra=stroke))
+        parts.append(f'<circle cx="{cx - size * 0.18:.1f}" cy="{y + size * 0.54:.1f}" r="{size * 0.24:.1f}" fill="#a8d5a8"/>')
+        parts.append(f'<circle cx="{cx + size * 0.18:.1f}" cy="{y + size * 0.54:.1f}" r="{size * 0.24:.1f}" fill="#9ccc9c"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{y + size * 0.36:.1f}" r="{size * 0.26:.1f}" fill="#c8e6c9"/>')
+        parts.append(f'<circle cx="{cx - size * 0.08:.1f}" cy="{y + size * 0.3:.1f}" r="{size * 0.09:.1f}" fill="#e8f5e9" fill-opacity="0.75"/>')
+
+    if is_campfire:
+        # Campfire clearing motif marking the longest streak landmark
+        parts.append(
+            f'<rect x="{x - 0.6:.1f}" y="{y - 0.6:.1f}" width="{size + 1.2:.1f}" height="{size + 1.2:.1f}" '
+            f'rx="{radius + 0.5}" fill="none" stroke="#ffab40" stroke-width="1.2"/>'
+        )
+        parts.append(f'<line x1="{x + size * 0.2:.1f}" y1="{y + size * 0.82:.1f}" x2="{x + size * 0.8:.1f}" y2="{y + size * 0.66:.1f}" stroke="#6d4c41" stroke-width="1.4" stroke-linecap="round"/>')
+        parts.append(f'<line x1="{x + size * 0.8:.1f}" y1="{y + size * 0.82:.1f}" x2="{x + size * 0.2:.1f}" y2="{y + size * 0.66:.1f}" stroke="#5d4037" stroke-width="1.4" stroke-linecap="round"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{y + size * 0.56:.1f}" r="{size * 0.24:.1f}" fill="#ff6d00" fill-opacity="0.85"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{y + size * 0.52:.1f}" r="{size * 0.14:.1f}" fill="#ffd54f"/>')
+
+    return parts
+
+
+def _render_forest_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render an ecosystem rank HUD footer (Woodland -> Old Growth -> Ancient Forest)."""
+    accent = sanitize_color(theme.get("accent", "#8fbc8f"))
+    text_color = sanitize_color(theme.get("text", "#d4e8d4"))
+    muted = sanitize_color(theme.get("text_muted", "#5a7a5e"))
+    rank_name, next_goal = _forest_rank(stats["total"])
+    fs = max(9.0, min(font_size, 10.5))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'rx="5" fill="#132216" stroke="#2d4a32" stroke-width="1"/>'
+    )
+
+    # Sprout icon + rank badge pill
+    badge_w = max(92.0, 26.0 + len(rank_name) * (fs * 0.56))
+    parts.append(
+        f'<rect x="{x + 4:.1f}" y="{y + 3:.1f}" width="{badge_w:.1f}" height="{box_h - 6:.1f}" '
+        f'rx="4" fill="{accent}" fill-opacity="0.18"/>'
+    )
+    parts.append(_svg_icon("sprout", x + 10, y + (box_h - 11) / 2, 11, accent))
+    parts.append(
+        f'<text x="{x + 25:.1f}" y="{text_y:.1f}" fill="{accent}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="600">'
+        f'{esc(rank_name)}</text>'
+    )
+
+    # Grove stats
+    sx = x + badge_w + 16
+    parts.append(_svg_icon("flame", sx, y + (box_h - 11) / 2, 11, "#ffab40"))
+    streak_label = f"{stats['longest_streak']}d grove"
+    parts.append(
+        f'<text x="{sx + 15:.1f}" y="{text_y:.1f}" fill="{text_color}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">{esc(streak_label)}</text>'
+    )
+    active_x = sx + 15 + len(streak_label) * (fs * 0.54) + 14
+    parts.append(
+        f'<text x="{active_x:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 0.5:.1f}" font-family="{esc(font)}">'
+        f'{stats["active_days"]} days grown</text>'
+    )
+
+    # Growth progress bar (right-aligned)
+    if next_goal is not None:
+        progress = max(0.0, min(1.0, stats["total"] / next_goal))
+        bar_w = min(130.0, width * 0.22)
+        bar_h = 8.0
+        bar_x = x + width - bar_w - 10
+        bar_y = y + (box_h - bar_h) / 2
+        next_label = f"{next_goal - stats['total']:,} to grow"
+        parts.append(
+            f'<text x="{bar_x - 8:.1f}" y="{text_y:.1f}" fill="{muted}" '
+            f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" text-anchor="end">'
+            f'{esc(next_label)}</text>'
+        )
+        parts.append(
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w:.1f}" height="{bar_h:.1f}" '
+            f'rx="4" fill="#1e3020"/>'
+        )
+        parts.append(
+            f'<rect x="{bar_x:.1f}" y="{bar_y:.1f}" width="{bar_w * progress:.1f}" height="{bar_h:.1f}" '
+            f'rx="4" fill="{accent}"/>'
+        )
+
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1003,9 +1154,11 @@ def render_calendar_svg(
     is_terminal = theme.get("id") == "terminal_green"
     is_cyber = theme.get("id") == "cyberpunk"
     is_neon = theme.get("id") == "neon_glow"
+    is_forest = theme.get("id") == "forest"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
-    streak_dates = _longest_streak_dates(days) if is_cyber else set()
+    streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest) else set()
+    campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
 
     if is_neon:
         # Scale glow radius with longest streak length
@@ -1015,7 +1168,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest) else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -1180,6 +1333,13 @@ def render_calendar_svg(
                             f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{dot_r:.1f}" '
                             f'fill="#ffffff" fill-opacity="{0.75 if level >= 4 else 0.45}"/>'
                         )
+            elif is_forest:
+                parts.extend(_render_forest_cell(
+                    x, y, cell_size, level, palette,
+                    radius=cell_radius,
+                    is_streak_day=(day.get("date") in streak_dates),
+                    is_campfire=bool(campfire_date and day.get("date") == campfire_date),
+                ))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -1220,6 +1380,8 @@ def render_calendar_svg(
                 parts.extend(_render_rpg_tile(lx, footer_y - cell_size + 2, cell_size, i, palette))
             elif is_terminal:
                 parts.extend(_render_terminal_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, font, show_glow=False))
+            elif is_forest:
+                parts.extend(_render_forest_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
             else:
                 parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
@@ -1268,6 +1430,16 @@ def render_calendar_svg(
             ))
         elif is_neon:
             parts.extend(_render_neon_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_forest:
+            parts.extend(_render_forest_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
