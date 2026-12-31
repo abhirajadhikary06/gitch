@@ -27,6 +27,7 @@ import {
   deleteDesign,
   exportSvgToPng,
   fetchDesigns,
+  publicSvgUrl,
   updateDesign,
   type DesignConfig,
   type SavedDesign,
@@ -95,6 +96,8 @@ export function ExportSidebar({
   const [copiedMd, setCopiedMd] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
+  const [snippetMode, setSnippetMode] = useState<"markdown" | "picture">("markdown");
+  const [lightTheme, setLightTheme] = useState<"minimal" | "pastel">("minimal");
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     actions: true,
     designs: true,
@@ -269,11 +272,24 @@ export function ExportSidebar({
     }
   }
 
+  const darkUrl = username
+    ? publicSvgUrl(username, config.theme_id, config.visualization_type)
+    : "";
+  const lightUrl = username
+    ? publicSvgUrl(username, lightTheme, config.visualization_type)
+    : "";
+  const pictureSnippet = username
+    ? `<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="${darkUrl}">\n  <source media="(prefers-color-scheme: light)" srcset="${lightUrl}">\n  <img alt="${username}'s GitHub contributions" src="${darkUrl}">\n</picture>`
+    : "";
+  const activeSnippet = snippetMode === "picture" ? pictureSnippet : markdown;
+
   function handleCopyMarkdown() {
-    if (!markdown) return;
-    navigator.clipboard.writeText(markdown);
+    if (!activeSnippet) return;
+    navigator.clipboard.writeText(activeSnippet);
     setCopiedMd(true);
-    toast.success("Markdown copied");
+    toast.success(
+      snippetMode === "picture" ? "HTML <picture> snippet copied" : "Markdown copied"
+    );
     setTimeout(() => setCopiedMd(false), 2000);
   }
 
@@ -502,14 +518,14 @@ export function ExportSidebar({
           </div>
         </PanelSection>
 
-        {/* Markdown snippet */}
+        {/* Markdown / <picture> snippet */}
         <PanelSection
-          title="Markdown"
+          title="README Embed"
           icon={Code2}
           open={openSections.markdown}
           onToggle={() => toggleSection("markdown")}
           action={
-            markdown ? (
+            activeSnippet ? (
               <button
                 type="button"
                 onClick={handleCopyMarkdown}
@@ -526,9 +542,57 @@ export function ExportSidebar({
           }
         >
           {markdown ? (
-            <pre className="rounded-lg border border-border/60 bg-secondary/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
-              {markdown}
-            </pre>
+            <div className="space-y-2">
+              <div className="inline-flex w-full rounded-lg border border-border/60 bg-secondary/40 p-0.5">
+                {(
+                  [
+                    ["markdown", "Markdown"],
+                    ["picture", "<picture>"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setSnippetMode(mode)}
+                    className={cn(
+                      "flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
+                      snippetMode === mode
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {snippetMode === "picture" && (
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-muted-foreground">Light theme</span>
+                  <div className="inline-flex rounded-md border border-border/60 bg-secondary/30 p-0.5">
+                    {(["minimal", "pastel"] as const).map((lt) => (
+                      <button
+                        key={lt}
+                        type="button"
+                        onClick={() => setLightTheme(lt)}
+                        className={cn(
+                          "rounded px-2 py-0.5 capitalize transition-colors",
+                          lightTheme === lt
+                            ? "bg-primary/20 text-primary font-medium"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {lt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <pre className="rounded-lg border border-border/60 bg-secondary/40 p-2.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap break-all max-h-40 overflow-y-auto">
+                {activeSnippet}
+              </pre>
+            </div>
           ) : (
             <p className="rounded-lg border border-dashed border-border/60 px-3 py-4 text-center text-xs text-muted-foreground/80">
               Load a GitHub profile to generate your README snippet.
