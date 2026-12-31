@@ -56,6 +56,7 @@ export default function StudioPage() {
 
   const [themes, setThemes] = useState<ThemeMeta[]>([]);
   const [inputUser, setInputUser] = useState("");
+  const [years, setYears] = useState(1);
   const [markdown, setMarkdown] = useState("");
 
   // Load themes
@@ -111,8 +112,9 @@ export default function StudioPage() {
       .catch(() => {});
   }, [contributions?.username, config.theme_id, config.visualization_type]);
 
-  async function handleFetch(refresh = false, overrideUser?: string) {
+  async function handleFetch(refresh = false, overrideUser?: string, overrideYears?: number) {
     const u = (overrideUser ?? (inputUser || username)).trim().replace(/^@/, "");
+    const targetYears = overrideYears ?? years;
     if (!u) {
       toast.error("Enter a GitHub username");
       return;
@@ -124,15 +126,24 @@ export default function StudioPage() {
     setError(null);
     setUsername(u);
     try {
-      const data = await fetchContributions(u, 1, refresh);
+      const data = await fetchContributions(u, targetYears, refresh);
       setContributions(data);
-      toast.success(`Loaded ${data.total_contributions.toLocaleString()} contributions`);
+      toast.success(
+        `Loaded ${data.total_contributions.toLocaleString()} contributions (${targetYears}y)`
+      );
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to fetch";
       setError(msg);
       toast.error(msg);
     } finally {
       setLoading(false);
+    }
+  }
+
+  function handleYearsChange(nextYears: number) {
+    setYears(nextYears);
+    if (contributions?.username) {
+      handleFetch(false, contributions.username, nextYears);
     }
   }
 
@@ -192,6 +203,24 @@ export default function StudioPage() {
                 onKeyDown={(e) => e.key === "Enter" && handleFetch()}
                 className="h-9 rounded-lg border-border/60 bg-secondary/40 pl-8 pr-3 text-sm focus-visible:ring-primary/50"
               />
+            </div>
+            <div className="hidden sm:inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5 shrink-0" title="Year range">
+              {[1, 2, 3, 5].map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleYearsChange(y)}
+                  className={cn(
+                    "h-7 rounded-md px-2 text-xs font-medium transition-colors",
+                    years === y
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {y}Y
+                </button>
+              ))}
             </div>
             <Button
               size="icon"
