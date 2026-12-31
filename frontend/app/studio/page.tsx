@@ -4,12 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Download,
-  Copy,
   RefreshCw,
   Loader2,
-  Check,
-  ExternalLink,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -17,6 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StudioSidebar } from "@/components/studio-sidebar";
+import { ExportSidebar } from "@/components/export-sidebar";
 import { useStudioStore } from "@/lib/store";
 import {
   fetchContributions,
@@ -50,7 +47,6 @@ export default function StudioPage() {
 
   const [themes, setThemes] = useState<ThemeMeta[]>([]);
   const [inputUser, setInputUser] = useState("");
-  const [copied, setCopied] = useState(false);
   const [markdown, setMarkdown] = useState("");
 
   // Load themes
@@ -126,24 +122,6 @@ export default function StudioPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function handleCopyMarkdown() {
-    navigator.clipboard.writeText(markdown);
-    setCopied(true);
-    toast.success("Markdown copied");
-    setTimeout(() => setCopied(false), 2000);
-  }
-
-  function handleDownloadSvg() {
-    if (!svg) return;
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${contributions?.username || "gitch"}-heatmap.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   const embedUrl = contributions?.username
@@ -274,83 +252,12 @@ export default function StudioPage() {
         </main>
 
         {/* Right panel — export */}
-        <aside className="w-72 border-l border-border/60 bg-card/30 overflow-y-auto shrink-0 hidden lg:block">
-          <div className="p-4 space-y-5">
-            <section>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Export
-              </h3>
-              <div className="space-y-2">
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  disabled={!svg}
-                  onClick={handleDownloadSvg}
-                >
-                  <Download className="h-4 w-4" />
-                  Download SVG
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start"
-                  disabled={!markdown}
-                  onClick={handleCopyMarkdown}
-                >
-                  {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
-                  Copy Markdown
-                </Button>
-              </div>
-            </section>
-
-            {markdown && (
-              <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                  Markdown snippet
-                </h3>
-                <pre className="rounded-md bg-background border border-border p-2.5 text-[11px] leading-relaxed overflow-x-auto text-muted-foreground whitespace-pre-wrap break-all">
-                  {markdown}
-                </pre>
-              </section>
-            )}
-
-            {embedUrl && (
-              <section>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
-                  Public SVG URL
-                </h3>
-                <div className="flex gap-1">
-                  <Input readOnly value={embedUrl} className="text-[11px] h-8 font-mono" />
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    className="h-8 w-8 shrink-0"
-                    onClick={() => {
-                      navigator.clipboard.writeText(embedUrl);
-                      toast.success("URL copied");
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <a
-                  href={embedUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                >
-                  Open in new tab <ExternalLink className="h-3 w-3" />
-                </a>
-              </section>
-            )}
-
-            <section className="pt-2 border-t border-border/50">
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                The public SVG endpoint refreshes contribution data automatically (cached ~1h).
-                Drop the Markdown into your GitHub README for a live heatmap.
-              </p>
-            </section>
-          </div>
-        </aside>
+        <ExportSidebar
+          svg={svg}
+          username={contributions?.username}
+          markdown={markdown}
+          embedUrl={embedUrl}
+        />
       </div>
     </div>
   );
