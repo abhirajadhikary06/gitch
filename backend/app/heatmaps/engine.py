@@ -1241,6 +1241,106 @@ def _render_material_hud(
     return parts
 
 
+# ---------------------------------------------------------------------------
+# High Contrast — accessible geometric shapes & arcade scoreboard HUD
+# ---------------------------------------------------------------------------
+
+def _render_hc_cell(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+) -> list[str]:
+    """Render an accessible cell with distinct shape markers (dot, slash, plus, solid)."""
+    parts: list[str] = []
+    lvl = max(0, min(4, level))
+    fill = palette[lvl]
+    cx = x + size / 2.0
+    cy = y + size / 2.0
+
+    if lvl == 0:
+        parts.append(rect(x, y, size, size, fill, 0, extra='stroke="#444444" stroke-width="0.6"'))
+    elif lvl == 1:
+        parts.append(rect(x, y, size, size, fill, 0, extra='stroke="#00aa00" stroke-width="0.6"'))
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{max(1.4, size * 0.18):.1f}" fill="#ffffff"/>')
+    elif lvl == 2:
+        parts.append(rect(x, y, size, size, fill, 0, extra='stroke="#00ff00" stroke-width="0.6"'))
+        pad = size * 0.22
+        parts.append(
+            f'<line x1="{x + pad:.1f}" y1="{y + size - pad:.1f}" '
+            f'x2="{x + size - pad:.1f}" y2="{y + pad:.1f}" '
+            f'stroke="#ffffff" stroke-width="1.6" stroke-linecap="square"/>'
+        )
+    elif lvl == 3:
+        parts.append(rect(x, y, size, size, fill, 0, extra='stroke="#ffffff" stroke-width="0.7"'))
+        pad = size * 0.2
+        parts.append(
+            f'<line x1="{cx:.1f}" y1="{y + pad:.1f}" x2="{cx:.1f}" y2="{y + size - pad:.1f}" '
+            f'stroke="#000000" stroke-width="1.8" stroke-linecap="square"/>'
+        )
+        parts.append(
+            f'<line x1="{x + pad:.1f}" y1="{cy:.1f}" x2="{x + size - pad:.1f}" y2="{cy:.1f}" '
+            f'stroke="#000000" stroke-width="1.8" stroke-linecap="square"/>'
+        )
+    else:
+        parts.append(rect(x, y, size, size, "#ffffff", 0, extra='stroke="#00ff00" stroke-width="1.1"'))
+
+    return parts
+
+
+def _render_hc_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render a crisp arcade-style SCORE and HIGH scoreboard footer."""
+    accent = sanitize_color(theme.get("accent", "#00ff00"))
+    text_color = sanitize_color(theme.get("text", "#ffffff"))
+    muted = sanitize_color(theme.get("text_muted", "#cccccc"))
+    fs = max(10.0, min(font_size, 11.5))
+    box_h = 24.0
+    text_y = y + 16.0
+    peak_count = stats["peak_day"]["count"] if stats.get("peak_day") else 0
+
+    parts: list[str] = [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'fill="#000000" stroke="{text_color}" stroke-width="1.4"/>',
+    ]
+
+    score_text = f"SCORE {stats['total']:06d}"
+    high_text = f"HIGH {peak_count:03d}"
+    best_text = f"BEST {stats['longest_streak']}D"
+
+    parts.append(
+        f'<text x="{x + 10:.1f}" y="{text_y:.1f}" fill="{accent}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="700" letter-spacing="0.8">'
+        f'{esc(score_text)}</text>'
+    )
+    high_x = x + 10 + len(score_text) * (fs * 0.66) + 18
+    parts.append(
+        f'<text x="{high_x:.1f}" y="{text_y:.1f}" fill="{text_color}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="700" letter-spacing="0.8">'
+        f'{esc(high_text)}</text>'
+    )
+    best_x = high_x + len(high_text) * (fs * 0.66) + 18
+    parts.append(
+        f'<text x="{best_x:.1f}" y="{text_y:.1f}" fill="{accent}" '
+        f'font-size="{fs:.1f}" font-family="{esc(font)}" font-weight="700">'
+        f'{esc(best_text)}</text>'
+    )
+    parts.append(
+        f'<text x="{x + width - 10:.1f}" y="{text_y:.1f}" fill="{muted}" '
+        f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" font-weight="700" text-anchor="end">'
+        f'ACTIVE {stats["consistency_pct"]}%</text>'
+    )
+    return parts
+
+
 def _next_rank_name(current_level: int) -> str:
     if current_level < len(_RANKS):
         return _RANKS[current_level][1]
@@ -1632,6 +1732,7 @@ def render_calendar_svg(
     is_sunset = theme.get("id") == "sunset_gradient"
     is_glass = theme.get("id") == "glassmorphism"
     is_material = theme.get("id") == "material"
+    is_hc = theme.get("id") == "high_contrast"
     animate_cursor = bool(options.get("animate_cursor", True))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
     streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset) else set()
@@ -1645,7 +1746,7 @@ def render_calendar_svg(
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material) else 28) if show_hud else 0
+    hud_height = (34 if (is_rpg or is_terminal or is_cyber or is_neon or is_forest or is_ocean or is_aurora or is_sunset or is_glass or is_material or is_hc) else 28) if show_hud else 0
 
     peak_week_idx: int | None = None
     if is_sunset and weeks:
@@ -1955,6 +2056,8 @@ def render_calendar_svg(
                         f'<line x1="{x + 1.5:.1f}" y1="{y + 0.9:.1f}" x2="{x + cell_size - 1.5:.1f}" y2="{y + 0.9:.1f}" '
                         f'stroke="#ffffff" stroke-opacity="{0.1 + level * 0.03:.2f}" stroke-width="0.8" stroke-linecap="round"/>'
                     )
+            elif is_hc:
+                parts.extend(_render_hc_cell(x, y, cell_size, level, palette))
             else:
                 if style == "pixel":
                     cell_radius = 0
@@ -1997,6 +2100,8 @@ def render_calendar_svg(
                 parts.extend(_render_terminal_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, font, show_glow=False))
             elif is_forest:
                 parts.extend(_render_forest_cell(lx, footer_y - cell_size + 2, cell_size, i, palette, radius=max(1, cell_radius - 1)))
+            elif is_hc:
+                parts.extend(_render_hc_cell(lx, footer_y - cell_size + 2, cell_size, i, palette))
             else:
                 parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
@@ -2105,6 +2210,16 @@ def render_calendar_svg(
             ))
         elif is_material:
             parts.extend(_render_material_hud(
+                stats=stats,
+                x=float(layout["pad_left"]),
+                y=hud_y,
+                width=float(w - layout["pad_left"] - layout["pad_right"]),
+                theme=theme,
+                font=font,
+                font_size=font_size,
+            ))
+        elif is_hc:
+            parts.extend(_render_hc_hud(
                 stats=stats,
                 x=float(layout["pad_left"]),
                 y=hud_y,
