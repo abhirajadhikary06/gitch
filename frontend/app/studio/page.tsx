@@ -209,6 +209,12 @@ export default function StudioPage() {
             <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary border border-primary/20">
               Studio
             </span>
+            <Link
+              href="/gallery"
+              className="hidden lg:inline-flex items-center rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
+            >
+              Gallery
+            </Link>
           </div>
 
           {/* Search input */}
