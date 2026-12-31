@@ -129,6 +129,67 @@ class GitHubClient:
             "followers": (user.get("followers") or {}).get("totalCount", 0),
         }
 
+    def get_top_languages_and_repos(
+        self,
+        username: str,
+        limit_repos: int = 4,
+        limit_langs: int = 6,
+    ) -> dict[str, Any]:
+        """Fetch top non-fork public repositories and aggregate primary language share."""
+        data = self._graphql(TOP_REPOS_QUERY, {"username": username})
+        user = data.get("user")
+        if not user:
+            raise GitHubAPIError(f"User not found: {username}", 404)
+
+        nodes = (user.get("repositories") or {}).get("nodes") or []
+        lang_counts: dict[str, dict[str, Any]] = {}
+        repos: list[dict[str, Any]] = []
+        total_stars = 0
+
+        for repo in nodes:
+            if not repo:
+                continue
+            stars = int(repo.get("stargazerCount") or 0)
+            total_stars += stars
+            pl = repo.get("primaryLanguage") or {}
+            lang_name = pl.get("name")
+            lang_color = pl.get("color") or "#8b949e"
+            if lang_name:
+                entry = lang_counts.setdefault(
+                    lang_name, {"name": lang_name, "color": lang_color, "count": 0}
+                )
+                entry["count"] += 1
+            if len(repos) < limit_repos:
+                repos.append({
+                    "name": repo.get("name") or "",
+                    "description": (repo.get("description") or "")[:90],
+                    "stars": stars,
+                    "forks": int(repo.get("forkCount") or 0),
+                    "language": lang_name or "Other",
+                    "language_color": lang_color,
+                })
+
+        total_lang_repos = sum(v["count"] for v in lang_counts.values()) or 1
+        sorted_langs = sorted(
+            lang_counts.values(), key=lambda x: x["count"], reverse=True
+        )[:limit_langs]
+        languages = [
+            {
+                "name": l["name"],
+                "color": l["color"],
+                "count": l["count"],
+                "pct": round((l["count"] / total_lang_repos) * 100, 1),
+            }
+            for l in sorted_langs
+        ]
+
+        return {
+            "username": user["login"],
+            "total_stars": total_stars,
+            "languages": languages,
+            "repos": repos,
+        }
+
     def get_contribution_calendar(
         self,
         username: str,
@@ -242,6 +303,32 @@ class GitHubClient:
 
     def __exit__(self, *args: Any) -> None:
         self.close()
+
+
+TOP_REPOS_QUERY = """
+query($username: String!) {
+  user(login: $username) {
+    login
+    repositories(
+      first: 30
+      isFork: false
+      privacy: PUBLIC
+      orderBy: { field: STARGAZERS, direction: DESC }
+    ) {
+      nodes {
+        name
+        description
+        stargazerCount
+        forkCount
+        primaryLanguage {
+          name
+          color
+        }
+      }
+    }
+  }
+}
+"""
 
 
 def _color_to_level(color: str | None) -> int:

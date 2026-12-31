@@ -4,9 +4,14 @@ from __future__ import annotations
 import io
 from flask import Blueprint, request, jsonify, Response, make_response
 from app.extensions import rate_limit
-from app.heatmaps.engine import generate_heatmap_svg, generate_badge_svg, compute_stats
+from app.heatmaps.engine import (
+    generate_heatmap_svg,
+    generate_badge_svg,
+    generate_languages_card_svg,
+    compute_stats,
+)
 from app.contributions.services import ContributionService
-from app.github.client import GitHubAPIError
+from app.github.client import GitHubAPIError, GitHubClient
 from app.themes.presets import get_theme, list_themes
 from app.config import get_settings
 
@@ -189,6 +194,7 @@ def public_svg(username: str):
         return resp
 
 
+
 @public_bp.get("/<username>.png")
 @rate_limit("60 per minute")
 def public_png(username: str):
@@ -253,6 +259,47 @@ def public_badge_svg(username: str):
             '<svg xmlns="http://www.w3.org/2000/svg" width="220" height="28">'
             f'<rect width="220" height="28" rx="8" fill="#161b22"/>'
             f'<text x="12" y="18" fill="#f85149" font-family="sans-serif" font-size="11">gitch badge error</text></svg>'
+        )
+        resp = make_response(err_svg, 500)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        return resp
+
+
+@public_bp.get("/<username>/languages.svg")
+@rate_limit("60 per minute")
+def public_languages_card(username: str):
+    """Theme-matched companion SVG card showing top languages & repositories."""
+    theme_id = request.args.get("theme", "classic")
+    overrides = _parse_overrides(request.args)
+    clean_user = username.strip().lstrip("@").lower()
+
+    try:
+        from app.cache.redis_cache import get_cache
+
+        cache = get_cache()
+        cache_key = f"gitch:langs:{clean_user}"
+        breakdown = cache.get_json(cache_key)
+        if not breakdown:
+            with GitHubClient() as client:
+                breakdown = client.get_top_languages_and_repos(clean_user)
+            cache.set_json(cache_key, breakdown, ttl_seconds=3600)
+
+        svg = generate_languages_card_svg(
+            breakdown=breakdown,
+            theme_id=theme_id,
+            theme_overrides=overrides,
+        )
+        resp = make_response(svg)
+        resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"
+        resp.headers["Cache-Control"] = "public, max-age=3600"
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        return resp
+    except Exception:
+        err_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="40">'
+            '<rect width="320" height="40" rx="8" fill="#161b22"/>'
+            '<text x="12" y="24" fill="#f85149" font-family="sans-serif" font-size="11">'
+            'gitch: unable to load languages card</text></svg>'
         )
         resp = make_response(err_svg, 500)
         resp.headers["Content-Type"] = "image/svg+xml; charset=utf-8"

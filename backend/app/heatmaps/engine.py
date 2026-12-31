@@ -2756,6 +2756,7 @@ def render_calendar_svg(
     return "\n".join(parts)
 
 
+
 def render_compact_svg(
     days: list[dict[str, Any]],
     theme: dict[str, Any],
@@ -2996,6 +2997,7 @@ def render_bars_svg(
     return "\n".join(parts)
 
 
+
 def render_circular_svg(
     days: list[dict[str, Any]],
     theme: dict[str, Any],
@@ -3191,6 +3193,7 @@ def render_circular_svg(
 
     parts.append("</svg>")
     return "\n".join(parts)
+
 
 
 def render_pixel_svg(
@@ -3411,6 +3414,7 @@ def render_timeline_svg(
     return "\n".join(parts)
 
 
+
 def render_compare_svg(
     days: list[dict[str, Any]],
     theme: dict[str, Any],
@@ -3549,6 +3553,115 @@ def render_compare_svg(
                 parts.append(rect(x, y, cell_size, cell_size, palette[lvl], cell_radius))
 
         y_cursor = grid_y + grid_h + row_gap
+
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def generate_languages_card_svg(
+    breakdown: dict[str, Any],
+    theme_id: str = "classic",
+    theme_overrides: dict[str, Any] | None = None,
+) -> str:
+    """Render a theme-matched companion card showing top languages & top repositories."""
+    theme = merge_theme_overrides(get_theme(theme_id), theme_overrides)
+    bg = sanitize_color(theme.get("bg", "#0d1117"))
+    empty = sanitize_color(theme.get("empty", "#161b22"))
+    border = sanitize_color(theme.get("border", "#30363d"))
+    accent = sanitize_color(theme.get("accent", "#39d353"))
+    text_color = sanitize_color(theme.get("text", "#e6edf3"))
+    muted = sanitize_color(theme.get("text_muted", "#7d8590"))
+    font = theme.get("font_family", "sans-serif")
+
+    username = str(breakdown.get("username") or "developer")
+    total_stars = int(breakdown.get("total_stars") or 0)
+    languages = list(breakdown.get("languages") or [])[:6]
+    repos = list(breakdown.get("repos") or [])[:4]
+
+    width = 460
+    pad = 20
+    inner_w = width - pad * 2
+    lang_rows = (len(languages) + 1) // 2
+    header_h = 54
+    bar_section_h = 26 if languages else 0
+    lang_legend_h = lang_rows * 20 + (10 if lang_rows else 0)
+    repos_h = (len(repos) * 26 + 22) if repos else 24
+    height = header_h + bar_section_h + lang_legend_h + repos_h + 18
+
+    defs = (
+        '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700&amp;display=swap\');</style>'
+        f'<clipPath id="langBarClip"><rect x="{pad}" y="{header_h}" width="{inner_w}" height="10" rx="5"/></clipPath>'
+    )
+    stroke_attr = f'stroke="{esc(border)}" stroke-width="1"' if border != "transparent" else ""
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" aria-label="Top languages and repositories for {esc(username)}">',
+        f"<title>@{esc(username)} — Top Languages &amp; Repos</title>",
+        f"<defs>{defs}</defs>",
+        rect(0, 0, width, height, bg, 14, extra=stroke_attr),
+    ]
+
+    # Header
+    parts.append(text(f"@{username}", pad, 26, text_color, 13.5, font, weight="700"))
+    parts.append(text("Top Languages & Repos", pad, 41, muted, 9.5, font))
+
+    star_label = f"{total_stars:,} stars"
+    pill_w = max(68.0, 18.0 + len(star_label) * 6.0)
+    parts.append(rect(width - pad - pill_w, 16, pill_w, 22, accent, 11, extra='fill-opacity="0.16"'))
+    parts.append(text(star_label, width - pad - pill_w / 2, 30.5, accent, 9.5, font, anchor="middle", weight="700"))
+
+    # Stacked proportional language bar
+    y_cursor = float(header_h)
+    if languages:
+        parts.append(rect(pad, y_cursor, inner_w, 10, empty, 5))
+        total_pct = sum(float(l.get("pct", 0)) for l in languages) or 100.0
+        bx = float(pad)
+        parts.append('<g clip-path="url(#langBarClip)">')
+        for idx, lang in enumerate(languages):
+            seg_w = (float(lang.get("pct", 0)) / total_pct) * inner_w
+            if idx == len(languages) - 1:
+                seg_w = (pad + inner_w) - bx
+            col = sanitize_color(lang.get("color") or accent)
+            parts.append(f'<rect x="{bx:.2f}" y="{y_cursor:.1f}" width="{max(0.5, seg_w):.2f}" height="10" fill="{esc(col)}"/>')
+            bx += seg_w
+        parts.append("</g>")
+        y_cursor += 26
+
+        # 2-column language legend
+        col_w = inner_w / 2.0
+        for i, lang in enumerate(languages):
+            col_i = i % 2
+            row_i = i // 2
+            lx = pad + col_i * col_w
+            ly = y_cursor + row_i * 20
+            col = sanitize_color(lang.get("color") or accent)
+            parts.append(f'<circle cx="{lx + 5:.1f}" cy="{ly + 4:.1f}" r="4" fill="{esc(col)}"/>')
+            parts.append(text(str(lang.get("name", "Other")), lx + 15, ly + 7.5, text_color, 10.5, font, weight="600"))
+            parts.append(text(f"{lang.get('pct', 0)}%", lx + col_w - 12, ly + 7.5, muted, 10, font, anchor="end"))
+        y_cursor += lang_rows * 20 + 10
+
+    # Top repositories section
+    if border != "transparent":
+        parts.append(
+            f'<line x1="{pad}" y1="{y_cursor:.1f}" x2="{width - pad}" y2="{y_cursor:.1f}" '
+            f'stroke="{esc(border)}" stroke-opacity="0.5" stroke-width="1"/>'
+        )
+    y_cursor += 16
+    parts.append(text("TOP REPOSITORIES", pad, y_cursor, muted, 8.5, font, weight="700", extra='letter-spacing="0.8"'))
+    y_cursor += 10
+
+    if not repos:
+        parts.append(text("No public non-fork repositories found.", pad, y_cursor + 10, muted, 10, font))
+    else:
+        for repo in repos:
+            ry = y_cursor
+            parts.append(rect(pad, ry, inner_w, 22, empty, 6))
+            col = sanitize_color(repo.get("language_color") or accent)
+            parts.append(f'<circle cx="{pad + 10}" cy="{ry + 11:.1f}" r="3.2" fill="{esc(col)}"/>')
+            parts.append(text(str(repo.get("name", ""))[:30], pad + 20, ry + 14.5, text_color, 10.5, font, weight="600"))
+            parts.append(text(f"★ {int(repo.get('stars', 0)):,}", width - pad - 10, ry + 14.5, accent, 10, font, anchor="end", weight="600"))
+            y_cursor += 26
 
     parts.append("</svg>")
     return "\n".join(parts)
