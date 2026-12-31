@@ -3212,10 +3212,6 @@ def render_timeline_svg(
         f'<stop offset="50%" stop-color="{esc(line_mid)}"/>'
         f'<stop offset="100%" stop-color="{esc(accent)}"/>'
         f'</linearGradient>'
-        f'<filter id="tlGlow" x="-20%" y="-30%" width="140%" height="160%">'
-        f'<feGaussianBlur stdDeviation="2.5" result="blur"/>'
-        f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
-        f'</filter>'
     )
 
     parts: list[str] = [
@@ -3263,7 +3259,7 @@ def render_timeline_svg(
     # Smooth cubic bezier curve used for BOTH area fill & stroke
     if n == 1:
         cx0, cy0 = px(0), py(counts[0])
-        parts.append(f'<circle cx="{cx0:.1f}" cy="{cy0:.1f}" r="4" fill="{esc(accent)}" filter="url(#tlGlow)"/>')
+        parts.append(f'<circle cx="{cx0:.1f}" cy="{cy0:.1f}" r="4" fill="{esc(accent)}"/>')
     else:
         curve_parts = [f"M {px(0):.1f},{py(counts[0]):.1f}"]
         for i in range(1, n):
@@ -3276,7 +3272,7 @@ def render_timeline_svg(
         parts.append(f'<path d="{area_path}" fill="url(#tlAreaGrad)"/>')
         parts.append(
             f'<path d="{line_path}" fill="none" stroke="url(#tlLineGrad)" '
-            f'stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" filter="url(#tlGlow)"/>'
+            f'stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>'
         )
 
     # Average dashed reference line
