@@ -281,6 +281,188 @@ def _next_rank_name(current_level: int) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Retro Pixel — 8-bit RPG tile & HUD helpers
+# ---------------------------------------------------------------------------
+
+def _render_rpg_tile(
+    x: float,
+    y: float,
+    size: float,
+    level: int,
+    palette: list[str],
+    is_peak: bool = False,
+) -> list[str]:
+    """Render a single chunky 8-bit RPG dungeon/coin/chest tile."""
+    parts: list[str] = []
+    p = max(1.0, size / 8.0)  # 1 virtual pixel on an 8x8 tile grid
+
+    def px(gx: float, gy: float, gw: float, gh: float, color: str) -> str:
+        return (
+            f'<rect x="{x + gx * p:.2f}" y="{y + gy * p:.2f}" '
+            f'width="{gw * p:.2f}" height="{gh * p:.2f}" fill="{esc(color)}"/>'
+        )
+
+    base = palette[max(0, min(4, level))]
+
+    if level == 0:
+        # Dungeon stone floor tile with beveled edges & mortar notch
+        parts.append(px(0, 0, 8, 8, base))
+        parts.append(px(0, 0, 8, 1, "#3a3d58"))  # top highlight
+        parts.append(px(0, 0, 1, 8, "#353852"))  # left highlight
+        parts.append(px(0, 7, 8, 1, "#181a29"))  # bottom shadow
+        parts.append(px(7, 0, 1, 8, "#1c1e2e"))  # right shadow
+        parts.append(px(3, 3, 2, 1, "#232538"))  # subtle brick notch
+        parts.append(px(5, 5, 1, 1, "#232538"))
+    elif level == 1:
+        # Mossy/indigo dungeon tile with small silver coin dot
+        parts.append(px(0, 0, 8, 8, base))
+        parts.append(px(0, 0, 8, 1, "#52557a"))
+        parts.append(px(0, 7, 8, 1, "#26283f"))
+        parts.append(px(3, 3, 2, 2, "#8c9eff"))
+        parts.append(px(3, 3, 1, 1, "#c5cae9"))
+    elif level == 2:
+        # Active dungeon floor + golden coin tile
+        parts.append(px(0, 0, 8, 8, base))
+        parts.append(px(0, 0, 8, 1, "#7986cb"))
+        parts.append(px(0, 7, 8, 1, "#3949ab"))
+        parts.append(px(2, 2, 4, 4, "#fbc02d"))  # coin body
+        parts.append(px(3, 1, 2, 6, "#fbc02d"))
+        parts.append(px(1, 3, 6, 2, "#fbc02d"))
+        parts.append(px(2, 2, 2, 2, "#fff59d"))  # coin shine
+        parts.append(px(3, 3, 2, 2, "#f57f17"))  # center stamp
+    elif level == 3:
+        # Rare gem / chest floor tile
+        parts.append(px(0, 0, 8, 8, base))
+        parts.append(px(0, 0, 8, 1, "#90caf9"))
+        parts.append(px(0, 7, 8, 1, "#1e88e5"))
+        # Mini treasure chest
+        parts.append(px(1, 2, 6, 5, "#6d4c41"))  # wood body
+        parts.append(px(1, 2, 6, 2, "#8d6e63"))  # lid
+        parts.append(px(1, 4, 6, 1, "#ffeb3b"))  # gold band
+        parts.append(px(3, 3, 2, 2, "#fff59d"))  # latch
+    else:
+        # Level 4 — epic golden loot chest tile
+        parts.append(px(0, 0, 8, 8, "#4e342e"))
+        parts.append(px(0, 0, 8, 1, "#ffeb3b"))  # gold frame
+        parts.append(px(0, 7, 8, 1, "#f57f17"))
+        parts.append(px(0, 0, 1, 8, "#ffca28"))
+        parts.append(px(7, 0, 1, 8, "#f57f17"))
+        parts.append(px(1, 1, 6, 2, "#a1887f"))  # open chest lid
+        parts.append(px(1, 3, 6, 1, "#fff59d"))  # gleaming rim
+        parts.append(px(1, 4, 6, 3, base))       # gold interior glow
+        parts.append(px(3, 3, 2, 2, "#ff1744"))  # ruby clasp
+
+    if is_peak:
+        # Boss tile highlight border + 8-bit pixel crown
+        parts.append(
+            f'<rect x="{x - 0.5:.2f}" y="{y - 0.5:.2f}" '
+            f'width="{size + 1:.2f}" height="{size + 1:.2f}" '
+            f'fill="none" stroke="#ffeb3b" stroke-width="1"/>'
+        )
+        parts.append(px(1, 5, 6, 2, "#ffca28"))  # crown base
+        parts.append(px(1, 2, 1, 3, "#ffeb3b"))  # left spike
+        parts.append(px(3, 1, 2, 4, "#ffeb3b"))  # center spike
+        parts.append(px(6, 2, 1, 3, "#ffeb3b"))  # right spike
+        parts.append(px(3, 2, 1, 1, "#fff9c4"))  # crown glint
+        parts.append(px(3, 5, 2, 1, "#ff1744"))  # ruby gem
+        parts.append(px(1, 6, 6, 1, "#f57f17"))  # base shade
+
+    return parts
+
+
+def _render_rpg_hud(
+    stats: dict[str, Any],
+    x: float,
+    y: float,
+    width: float,
+    theme: dict[str, Any],
+    font: str,
+    font_size: float,
+) -> list[str]:
+    """Render an 8-bit RPG HUD footer with LVL, XP, BEST streak & segmented bar."""
+    accent = sanitize_color(theme.get("accent", "#ffeb3b"))
+    text_color = sanitize_color(theme.get("text", "#e8e6f0"))
+    muted = sanitize_color(theme.get("text_muted", "#8b8ba7"))
+    fs = max(7.0, min(font_size, 8.0))
+    box_h = 24.0
+    text_y = y + 15.5
+    parts: list[str] = []
+
+    # Outer RPG dialog box with double pixel border
+    parts.append(
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{box_h:.1f}" '
+        f'fill="#121426" stroke="#5c6bc0" stroke-width="1.5"/>'
+    )
+    parts.append(
+        f'<rect x="{x + 2:.1f}" y="{y + 2:.1f}" width="{width - 4:.1f}" height="{box_h - 4:.1f}" '
+        f'fill="none" stroke="#2d2f45" stroke-width="1"/>'
+    )
+
+    # Pixel heart/gem icon before LVL
+    ix, iy = x + 8, y + 8
+    parts.append(
+        f'<g transform="translate({ix:.1f},{iy:.1f})">'
+        f'<rect x="1" y="0" width="2" height="2" fill="{accent}"/>'
+        f'<rect x="4" y="0" width="2" height="2" fill="{accent}"/>'
+        f'<rect x="0" y="1" width="7" height="3" fill="{accent}"/>'
+        f'<rect x="1" y="4" width="5" height="2" fill="#f57f17"/>'
+        f'<rect x="2" y="6" width="3" height="1" fill="#f57f17"/>'
+        f'<rect x="1" y="1" width="1" height="1" fill="#fff9c4"/>'
+        f'</g>'
+    )
+
+    # LVL · XP · BEST
+    lvl_text = f"LVL {stats['level']}"
+    xp_text = f"XP {stats['total']:,}"
+    best_text = f"BEST {stats['longest_streak']}D"
+
+    parts.append(
+        f'<text x="{x + 20:.1f}" y="{text_y:.1f}" fill="{accent}" '
+        f'font-size="{fs}" font-family="{esc(font)}">{esc(lvl_text)}</text>'
+    )
+    xp_x = x + 20 + len(lvl_text) * (fs * 1.05) + 14
+    parts.append(
+        f'<text x="{xp_x:.1f}" y="{text_y:.1f}" fill="#42a5f5" '
+        f'font-size="{fs}" font-family="{esc(font)}">{esc(xp_text)}</text>'
+    )
+    best_x = xp_x + len(xp_text) * (fs * 1.05) + 14
+    parts.append(
+        f'<text x="{best_x:.1f}" y="{text_y:.1f}" fill="{text_color}" '
+        f'font-size="{fs}" font-family="{esc(font)}">{esc(best_text)}</text>'
+    )
+
+    # Segmented 8-bit XP progress bar (right-aligned)
+    if stats.get("next_milestone"):
+        progress = max(0.0, min(1.0, 1 - stats["xp_to_next"] / stats["next_milestone"]))
+        segments = 10
+        filled = round(progress * segments)
+        seg_w, seg_gap, seg_h = 6.0, 2.0, 9.0
+        bar_w = segments * seg_w + (segments - 1) * seg_gap
+        bar_x = x + width - bar_w - 8
+        bar_y = y + (box_h - seg_h) / 2
+        next_label = f"{stats['xp_to_next']:,} XP"
+        parts.append(
+            f'<text x="{bar_x - 8:.1f}" y="{text_y:.1f}" fill="{muted}" '
+            f'font-size="{fs - 1:.1f}" font-family="{esc(font)}" text-anchor="end">'
+            f'{esc(next_label)}</text>'
+        )
+        for s in range(segments):
+            sx = bar_x + s * (seg_w + seg_gap)
+            seg_fill = accent if s < filled else "#2d2f45"
+            parts.append(
+                f'<rect x="{sx:.1f}" y="{bar_y:.1f}" width="{seg_w:.1f}" height="{seg_h:.1f}" '
+                f'fill="{seg_fill}"/>'
+            )
+            if s < filled:
+                parts.append(
+                    f'<rect x="{sx:.1f}" y="{bar_y:.1f}" width="{seg_w:.1f}" height="2" '
+                    f'fill="#fff9c4" fill-opacity="0.55"/>'
+                )
+
+    return parts
+
+
+# ---------------------------------------------------------------------------
 # Data helpers
 # ---------------------------------------------------------------------------
 
@@ -473,12 +655,14 @@ def render_calendar_svg(
     glow_color = sanitize_color(theme.get("glow_color", theme.get("accent", "#39d353")))
     glow_blur = float(theme.get("glow_blur", 3))
     style = theme.get("style", "classic")
+    is_rpg = theme.get("id") == "retro_pixel"
+    peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
 
     weeks = group_by_weeks(days)
     layout = compute_layout(
         weeks, cell_size, cell_gap, show_month, show_weekday, show_legend, show_total, orientation
     )
-    hud_height = 28 if show_hud else 0
+    hud_height = (34 if is_rpg else 28) if show_hud else 0
 
     total_contribs = sum(d.get("count", 0) for d in days)
     year_label = ""
@@ -499,7 +683,12 @@ def render_calendar_svg(
     )
     parts.append(f"<title>{esc(title or f'Contribution heatmap — {total_contribs} contributions')}</title>")
     # Build a single <defs> block with font + optional glow filter
-    defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
+    if is_rpg:
+        defs_inner = (
+            '<style>@import url(\'https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;display=swap\');</style>'
+        )
+    else:
+        defs_inner = '<style>@import url(\'https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600&amp;display=swap\');</style>'
     if show_glow:
         defs_inner += (
             f'<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">'
@@ -575,9 +764,13 @@ def render_calendar_svg(
             extra = ""
             if show_glow and level >= 3:
                 extra = 'filter="url(#glow)"'
-            if style == "pixel":
-                cell_radius = 0
-            parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
+            if is_rpg:
+                is_peak = bool(peak_date and day.get("date") == peak_date)
+                parts.extend(_render_rpg_tile(x, y, cell_size, level, palette, is_peak=is_peak))
+            else:
+                if style == "pixel":
+                    cell_radius = 0
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
             # accessibility title
             # (skip nested <title> for performance; aria on root is enough)
 
@@ -588,7 +781,10 @@ def render_calendar_svg(
         parts.append(text("Less", lx, footer_y, muted, font_size - 1, font))
         lx += 28
         for i, c in enumerate(palette):
-            parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
+            if is_rpg:
+                parts.extend(_render_rpg_tile(lx, footer_y - cell_size + 2, cell_size, i, palette))
+            else:
+                parts.append(rect(lx, footer_y - cell_size + 2, cell_size, cell_size, c, max(1, cell_radius - 1)))
             lx += cell_size + 2
         parts.append(text("More", lx + 4, footer_y, muted, font_size - 1, font))
 
@@ -602,7 +798,8 @@ def render_calendar_svg(
     # Gamified HUD strip
     if show_hud and stats:
         hud_y = layout["total_h"] + 4
-        parts.extend(_render_hud(
+        hud_fn = _render_rpg_hud if is_rpg else _render_hud
+        parts.extend(hud_fn(
             stats=stats,
             x=float(layout["pad_left"]),
             y=hud_y,
