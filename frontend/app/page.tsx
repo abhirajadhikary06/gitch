@@ -3,11 +3,8 @@ import {
   ArrowRight,
   Calendar,
   Code2,
-  Download,
   Flame,
   GitBranch,
-  Layers,
-  Palette,
   Sparkles,
   Terminal,
   Trophy,
@@ -49,38 +46,11 @@ const NOTIFICATIONS = [
   },
 ];
 
-const FEATURES = [
-  {
-    icon: Palette,
-    title: "16 Crafted Themes",
-    desc: "From Classic GitHub and Forest to Neon Glow, Terminal Green, and Retro Pixel.",
-    swatches: ["#0c1a12", "#0f3d24", "#1fa653", "#4ade80"],
-  },
-  {
-    icon: Layers,
-    title: "6 Chart Styles",
-    desc: "Switch instantly between Calendar, Compact, Pixel, Bars, Circular, and Timeline.",
-    swatches: ["#052e16", "#166534", "#22c55e", "#86efac"],
-  },
-  {
-    icon: Trophy,
-    title: "Gamified Stats HUD",
-    desc: "Surface your streak, active ratio, peak day, rank level, and XP progress right in the SVG.",
-    swatches: ["#042f2e", "#0f766e", "#10b981", "#6ee7b7"],
-  },
-  {
-    icon: Download,
-    title: "Live README Embeds",
-    desc: "Download crisp SVGs or copy a Markdown snippet that stays fresh automatically.",
-    swatches: ["#142615", "#2d5a2d", "#4a9a4a", "#00ff41"],
-  },
-];
-
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[#030705] text-white selection:bg-emerald-500/30 selection:text-emerald-100">
+    <div className="min-h-screen flex flex-col overflow-hidden bg-[#030705] text-white selection:bg-emerald-500/30 selection:text-emerald-100">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-50 bg-[#030705]/75 backdrop-blur-md">
+      <header className="sticky top-0 z-50 shrink-0 bg-[#030705]/75 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5 group">
             <span className="grid h-8 w-8 grid-cols-2 gap-0.5 rounded-lg border border-emerald-400/30 bg-emerald-950/70 p-1.5 shadow-sm shadow-emerald-500/20">
@@ -93,12 +63,6 @@ export default function LandingPage() {
           </Link>
 
           <nav className="flex items-center gap-6 text-sm text-emerald-100/75">
-            <a
-              href="#features"
-              className="hidden sm:inline underline decoration-emerald-500/40 underline-offset-4 hover:text-white hover:decoration-emerald-400 transition-colors"
-            >
-              Features
-            </a>
             <Link
               href="/studio"
               className="inline-flex items-center gap-1.5 underline decoration-emerald-400/60 underline-offset-4 font-medium text-emerald-300 hover:text-emerald-200 transition-colors"
@@ -111,7 +75,7 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-16 sm:pt-16 sm:pb-24">
+      <section className="relative flex flex-1 flex-col justify-center overflow-hidden py-8 sm:py-10">
         {/* Ambient green spotlight */}
         <div
           className="pointer-events-none absolute left-1/2 top-[58%] h-[620px] w-[960px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-35 blur-3xl"
@@ -331,76 +295,6 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
-
-      {/* Feature Bento Grid */}
-      <section id="features" className="relative border-t border-emerald-950/80 py-20">
-        <div className="mx-auto max-w-6xl px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
-              <Sparkles className="h-3 w-3" />
-              Designed for developers
-            </span>
-            <h2 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
-              Everything you need to stand out
-            </h2>
-            <p className="mt-2.5 text-sm text-emerald-100/60">
-              Load your GitHub profile, pick a theme, tweak every pixel, and ship a live SVG to your README.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map(({ icon: Icon, title, desc, swatches }) => (
-              <div
-                key={title}
-                className="group rounded-2xl border border-emerald-500/15 bg-[#08120c] p-5 hover:border-emerald-400/40 hover:bg-[#0b1911] transition-all"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-300 group-hover:scale-105 transition-transform">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex gap-1">
-                    {swatches.map((color, i) => (
-                      <span
-                        key={i}
-                        className="h-2.5 w-2.5 rounded-[3px]"
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <h3 className="mt-4 text-base font-semibold text-white">{title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/60">
-                  {desc}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom CTA */}
-          <div className="mt-16 flex flex-col items-center justify-between gap-6 rounded-3xl border border-emerald-500/25 bg-gradient-to-r from-emerald-950/70 via-[#0a1a10] to-emerald-950/70 p-8 text-center sm:flex-row sm:text-left">
-            <div>
-              <h3 className="text-xl font-bold text-white">
-                Ready to glow up your GitHub profile?
-              </h3>
-              <p className="mt-1 text-sm text-emerald-100/65">
-                No sign-up required. Enter your username and export in seconds.
-              </p>
-            </div>
-            <Link
-              href="/studio"
-              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-emerald-400 px-6 py-2.5 text-sm font-semibold text-emerald-950 shadow-lg shadow-emerald-500/25 hover:bg-emerald-300 transition-colors"
-            >
-              Launch Studio
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-emerald-950/80 py-6 text-center text-xs text-emerald-200/45">
-        gitch — custom GitHub contribution heatmap studio
-      </footer>
     </div>
   );
 }
