@@ -93,6 +93,7 @@ export default function StudioPage() {
           show_year: config.show_year,
           show_hud: config.show_hud,
           show_header: config.show_header,
+          animate: config.animate,
           tagline: config.tagline,
           avatar_url: contributions.avatar_url,
           orientation: config.orientation,

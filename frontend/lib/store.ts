@@ -35,6 +35,7 @@ const defaultConfig: DesignConfig = {
   show_year: false,
   show_hud: true,
   show_header: false,
+  animate: false,
   orientation: "horizontal",
 };
 

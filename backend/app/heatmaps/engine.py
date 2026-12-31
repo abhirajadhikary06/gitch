@@ -2143,7 +2143,8 @@ def render_calendar_svg(
     is_custom = theme.get("id") == "custom_gradient"
     is_pastel = theme.get("id") == "pastel"
     is_winter = theme.get("id") == "winter"
-    animate_cursor = bool(options.get("animate_cursor", True))
+    animate = bool(options.get("animate", False))
+    animate_cursor = bool(options.get("animate_cursor", options.get("animate", True)))
     peak_date = (stats.get("peak_day") or {}).get("date") if (stats.get("peak_day") or {}).get("count", 0) > 0 else None
     streak_dates = _longest_streak_dates(days) if (is_cyber or is_forest or is_ocean or is_aurora or is_sunset or is_pastel or is_winter) else set()
     campfire_date = max(streak_dates) if (is_forest and streak_dates) else None
@@ -2323,6 +2324,13 @@ def render_calendar_svg(
             f'<feGaussianBlur stdDeviation="{glow_blur}" result="blur"/>'
             f'<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>'
             f'</filter>'
+        )
+    if animate:
+        defs_inner += (
+            '<style>'
+            '@keyframes gitchReveal{from{opacity:0;transform:scale(0.85)}to{opacity:1;transform:scale(1)}}'
+            '.gitch-cell{transform-box:fill-box;transform-origin:center;animation:gitchReveal 0.45s ease-out both}'
+            '</style>'
         )
     parts.append(f'<defs>{defs_inner}</defs>')
 
@@ -2540,7 +2548,9 @@ def render_calendar_svg(
             else:
                 if style == "pixel":
                     cell_radius = 0
-                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=extra))
+                anim_attr = f'class="gitch-cell" style="animation-delay:{min(wi * 12, 600)}ms"' if animate else ""
+                combined_extra = f"{extra} {anim_attr}".strip()
+                parts.append(rect(x, y, cell_size, cell_size, fill, cell_radius, extra=combined_extra))
             # accessibility title
             # (skip nested <title> for performance; aria on root is enough)
 

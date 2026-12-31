@@ -43,6 +43,7 @@ const DISPLAY_TOGGLES = [
   { key: "show_year", label: "Year label" },
   { key: "show_hud", label: "Stats HUD" },
   { key: "show_header", label: "Card header" },
+  { key: "animate", label: "Animate SVG" },
 ] as const;
 
 const DEFAULT_GRID = { cell_size: 12, cell_gap: 3, cell_radius: 2 };
