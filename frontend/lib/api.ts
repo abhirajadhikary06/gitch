@@ -57,6 +57,7 @@ export type DesignConfig = {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
+    credentials: "include",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -307,4 +308,30 @@ export async function deleteDesign(publicId: string): Promise<void> {
     }
   );
   removeDesignToken(publicId);
+}
+
+export type AuthUser = {
+  id?: number;
+  login: string;
+  name?: string;
+  avatar_url?: string;
+  profile_url?: string;
+};
+
+export type AuthStatus = {
+  configured: boolean;
+  authenticated: boolean;
+  user: AuthUser | null;
+};
+
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+  return request<AuthStatus>("/api/v1/auth/status");
+}
+
+export async function logoutAuth(): Promise<void> {
+  await request<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
+}
+
+export function githubLoginUrl(includePrivate = false): string {
+  return `${API_URL}/api/v1/auth/github/login${includePrivate ? "?private=1" : ""}`;
 }

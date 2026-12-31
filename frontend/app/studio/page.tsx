@@ -7,8 +7,11 @@ import {
   ArrowLeft,
   ArrowRight,
   AtSign,
+  Gamepad2,
   Grid,
   Loader2,
+  LogIn,
+  LogOut,
   Moon,
   RefreshCw,
   RotateCcw,
@@ -24,14 +27,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StudioSidebar } from "@/components/studio-sidebar";
 import { ExportSidebar } from "@/components/export-sidebar";
+import { ThemeGameArcade } from "@/components/theme-game-arcade";
 import { GitchLogo } from "@/components/gitch-logo";
 import { useStudioStore } from "@/lib/store";
 import {
   buildSvgQueryParams,
+  fetchAuthStatus,
   fetchContributions,
   fetchThemes,
   generateSvg,
+  githubLoginUrl,
+  logoutAuth,
   publicSvgUrl,
+  type AuthStatus,
   type SavedDesign,
   type ThemeMeta,
 } from "@/lib/api";
@@ -63,6 +71,26 @@ export default function StudioPage() {
   const [markdown, setMarkdown] = useState("");
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
+  const [arcadeOpen, setArcadeOpen] = useState(false);
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
+
+  useEffect(() => {
+    fetchAuthStatus()
+      .then(setAuth)
+      .catch(() => {});
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await logoutAuth();
+      setAuth((prev) =>
+        prev ? { ...prev, authenticated: false, user: null } : null
+      );
+      toast.success("Signed out");
+    } catch {
+      toast.error("Failed to sign out");
+    }
+  }
 
   // Load themes
   useEffect(() => {
@@ -301,9 +329,9 @@ export default function StudioPage() {
             )}
           </div>
 
-          {/* Loaded profile status */}
-          <div className="hidden md:flex items-center justify-end min-w-[160px] shrink-0">
-            {contributions ? (
+          {/* Loaded profile status & GitHub account */}
+          <div className="hidden md:flex items-center justify-end gap-2 shrink-0">
+            {contributions && (
               <div className="flex items-center gap-2 rounded-full border border-border/60 bg-secondary/40 px-3 py-1 text-xs">
                 <span className="h-2 w-2 rounded-full bg-primary" />
                 <span className="font-medium text-foreground">
@@ -316,9 +344,38 @@ export default function StudioPage() {
                   </span>
                 )}
               </div>
-            ) : (
-              <span className="text-xs text-muted-foreground/70">No profile loaded</span>
             )}
+            {auth?.authenticated && auth.user ? (
+              <div className="flex items-center gap-1.5 rounded-full border border-border/60 bg-secondary/40 pl-1 pr-1.5 py-0.5 text-xs">
+                {auth.user.avatar_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={auth.user.avatar_url}
+                    alt={auth.user.login}
+                    className="h-5 w-5 rounded-full"
+                  />
+                )}
+                <span className="font-medium text-foreground">@{auth.user.login}</span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sign out"
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                >
+                  <LogOut className="h-3 w-3" />
+                </button>
+              </div>
+            ) : auth?.configured ? (
+              <a
+                href={githubLoginUrl(false)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border/60 bg-secondary/40 px-3 text-xs font-medium text-foreground hover:border-primary/50 hover:bg-primary/10 hover:text-primary transition-colors"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in
+              </a>
+            ) : !contributions ? (
+              <span className="text-xs text-muted-foreground/70">No profile loaded</span>
+            ) : null}
           </div>
         </div>
       </header>
@@ -394,8 +451,18 @@ export default function StudioPage() {
               </span>
             </div>
 
-            {/* Zoom controls + mobile export toggle */}
+            {/* Zoom controls + Play button + mobile export toggle */}
             <div className="flex items-center gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1.5 rounded-lg border-primary/40 bg-primary/10 px-2.5 text-xs font-semibold text-primary hover:bg-primary/20"
+                onClick={() => setArcadeOpen(true)}
+                title="Play this theme's mini-game"
+              >
+                <Gamepad2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Play</span>
+              </Button>
               <div className="inline-flex items-center rounded-lg border border-border/60 bg-secondary/40 p-0.5">
                 <Button
                   size="icon"
@@ -547,6 +614,14 @@ export default function StudioPage() {
           onMobileClose={() => setMobileRightOpen(false)}
         />
       </div>
+
+      {/* Playable theme mini-game modal */}
+      <ThemeGameArcade
+        open={arcadeOpen}
+        onClose={() => setArcadeOpen(false)}
+        theme={activeTheme}
+        customPrimary={config.primary}
+      />
     </div>
   );
 }
